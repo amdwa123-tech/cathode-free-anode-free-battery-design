@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Positron battery in 3D</title>
+<meta name="claude:search" content="An interactive 3D model of a proposed positron annihilation battery: a sodium-22 source, a magnetic trap that stores positrons, and a scintillator with solar cells that turns gamma rays into current. Step through 20 short lessons on each part, fill and release the trap, pull the machine apart, and see the numbers that explain why it stores so little energy. It looks like a rotatable exploded-view physics explainer with a lesson panel beside it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the 3D stage is the hero and fills the left; a quiet lab-notebook lesson column sits on the right.
+   Colour comes from the chemistry itself: manganese salts are pink, zinc is blue-grey, manganese dioxide is umber. */
+:root{
+  --paper:#eef1f4;
+  --panel:#fbfcfd;
+  --ink:#16202b;
+  --muted:#556273;
+  --line:#d2d9e1;
+  --accent:#b81f63;          /* manganese rose */
+  --accent-soft:#fbe6ef;
+  --stage-a:#f6f8fa;
+  --stage-b:#dbe2ea;
+  --edge3d:#6b7887;
+  --zn-ink:#1f6fb0;
+  --mn-ink:#c22a70;
+  --h-ink:#9a6400;
+  --e-ink:#087f92;
+  --good:#1c7a4a;
+  --bad:#b3372c;
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --body:"Atkinson Hyperlegible","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0f151c; --panel:#151d26; --ink:#e7edf3; --muted:#9aa8b7; --line:#2a3644;
+    --accent:#ff74ab; --accent-soft:#3a1a2a; --stage-a:#1b2632; --stage-b:#0b1016; --edge3d:#8796a6;
+    --zn-ink:#6bb6f2; --mn-ink:#ff7fb3; --h-ink:#f5b84a; --e-ink:#4fd6e6; --good:#5fd398; --bad:#ff8a7d;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0f151c; --panel:#151d26; --ink:#e7edf3; --muted:#9aa8b7; --line:#2a3644;
+  --accent:#ff74ab; --accent-soft:#3a1a2a; --stage-a:#1b2632; --stage-b:#0b1016; --edge3d:#8796a6;
+  --zn-ink:#6bb6f2; --mn-ink:#ff7fb3; --h-ink:#f5b84a; --e-ink:#4fd6e6; --good:#5fd398; --bad:#ff8a7d;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);height:100%}
+
+/* ---------- stage ---------- */
+.stage{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0;
+  background:radial-gradient(120% 90% at 50% 35%,var(--stage-a),var(--stage-b))}
+.view{position:relative;min-height:0;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;pointer-events:auto;white-space:nowrap;border:1px solid var(--line);background:var(--panel);
+  color:var(--ink);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:700;cursor:pointer;
+  display:flex;align-items:center;gap:6px;box-shadow:0 1px 4px rgb(0 0 0 / .12)}
+.lab::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.lab[data-side="l"]{transform:translate(calc(-100% - 10px),-50%)}
+.lab[data-side="r"]{transform:translate(10px,-50%)}
+.lab[data-side="t"]{transform:translate(-50%,calc(-100% - 10px))}
+.lab[data-side="b"]{transform:translate(-50%,10px)}
+.lab.warn::before{background:var(--bad)}
+.lab.on{border-color:var(--accent);background:var(--accent-soft)}
+.hud{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;gap:2px;pointer-events:none;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--panel) 78%,transparent)}
+.hud .state{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01em}
+.hud .nums{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.hint{position:absolute;right:16px;top:16px;margin:0;font-size:13px;color:var(--muted);text-align:right;pointer-events:none}
+.nogl{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;color:var(--muted)}
+
+.dock{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer;min-height:36px}
+.btn:hover{border-color:var(--accent)}
+.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.slider{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.slider input{width:130px;accent-color:var(--accent)}
+.check{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.check input{accent-color:var(--accent);width:16px;height:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--muted);flex-basis:100%}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.legend i.sq{border-radius:2px}
+
+/* ---------- lesson ---------- */
+.lesson{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--panel);border-left:1px solid var(--line);min-height:0}
+.lesson header{padding:18px 22px 8px}
+.brand{margin:0;font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.sub{margin:4px 0 0;font-size:14px;color:var(--muted)}
+#progress{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 12px;padding:8px 22px 14px;border-bottom:1px solid var(--line)}
+.pg{display:flex;flex-direction:column;gap:5px;min-width:0}
+.pg b{font-size:11px;font-family:var(--mono);font-weight:500;color:var(--muted);white-space:nowrap}
+.pg.cur b{color:var(--ink);font-weight:700}
+.ticks{display:flex;gap:3px}
+.tick{width:13px;height:18px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.tick::before{content:"";width:100%;height:6px;border-radius:3px;background:var(--line)}
+.tick.done::before{background:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.tick.now::before{background:var(--accent);height:10px}
+#card{padding:18px 22px 22px;overflow-y:auto;min-height:0}
+#card .eyebrow{margin:0 0 4px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+#card h2{margin:0 0 12px;font-family:var(--display);font-weight:800;font-size:30px;line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
+#card p{margin:0 0 12px;max-width:62ch}
+#card ul{margin:0 0 12px;padding-left:20px}
+#card li{margin-bottom:6px}
+.eq{font-family:var(--mono);font-weight:700;font-size:15px;line-height:1.6;background:var(--paper);border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;margin:0 0 12px;overflow-x:auto;white-space:nowrap}
+.eq small{display:block;font-family:var(--body);font-weight:400;font-size:13px;color:var(--muted);white-space:normal}
+.zn{color:var(--zn-ink)} .mn{color:var(--mn-ink)} .hp{color:var(--h-ink)} .el{color:var(--e-ink)}
+.pos{color:var(--bad)} .gam{color:var(--h-ink)} .vis{color:#7a5cf0}
+.zn,.mn,.hp,.el,.pos,.gam,.vis{font-weight:700}
+.look{border-left:4px solid var(--accent);background:var(--accent-soft);padding:9px 12px;border-radius:0 10px 10px 0;margin:0 0 14px}
+.look b{display:block;font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.quiz{border:1px solid var(--line);border-radius:12px;padding:12px;margin:4px 0 12px}
+.quiz h3{margin:0 0 8px;font-size:15px;font-family:var(--body)}
+.quiz .opts{display:flex;flex-direction:column;gap:6px}
+.quiz button{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 10px;cursor:pointer}
+.quiz button:hover{border-color:var(--accent)}
+.quiz button.right{border-color:var(--good);box-shadow:inset 4px 0 0 var(--good)}
+.quiz button.wrong{border-color:var(--bad);box-shadow:inset 4px 0 0 var(--bad)}
+.quiz .fb{margin:8px 0 0;font-size:14px}
+.recipe{width:100%;border-collapse:collapse;margin:0 0 12px;font-size:15px}
+.recipe td{padding:5px 0;border-bottom:1px solid var(--line)}
+.recipe td:last-child{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.src{font-size:13px;color:var(--muted)}
+.src a{color:var(--accent)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 22px;border-top:1px solid var(--line)}
+.nav .count{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.nav .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--panel);padding:8px 20px}
+.nav .btn:disabled{opacity:.4;cursor:default}
+
+@media (max-width: 900px){
+  html,body{height:auto}
+  .app{display:flex;flex-direction:column;height:auto}
+  .stage{height:clamp(520px,88vh,760px)}
+  .lesson{border-left:0;border-top:1px solid var(--line)}
+  #card{overflow:visible}
+  #card h2{font-size:26px}
+  .hint{display:none}
+  .slider input{width:104px}
+  .nav{position:sticky;bottom:0;background:var(--panel)}
+}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
+</style>
+<style>
+/* Same lesson layout as the zinc cell page; the accent shifts to annihilation orange. */
+:root{--accent:#b8400f;--accent-soft:#fbe9df}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--accent:#ff8c5a;--accent-soft:#3a2016}}
+:root[data-theme="dark"]{--accent:#ff8c5a;--accent-soft:#3a2016}
+.back{font-size:13px;color:var(--muted)}
+.back a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="stage" aria-label="3D positron battery model">
+    <div class="view" id="view">
+      <canvas id="gl" aria-label="Rotatable 3D model of a proposed positron trap battery"></canvas>
+      <div id="labels"></div>
+      <div class="hud" aria-live="off">
+        <span class="state" id="hudState">Storing positrons</span>
+        <span class="nums" id="hudNums">trap 50%</span>
+      </div>
+      <p class="hint">Drag to spin · scroll or pinch to zoom<br>Tap a part to learn about it</p>
+      <div class="nogl" id="nogl">This browser could not start 3D graphics. The lessons on this page still work.</div>
+    </div>
+    <div class="dock">
+      <div class="grp" role="group" aria-label="Run the machine">
+        <button class="btn" id="btnCharge" aria-pressed="false">Fill trap</button>
+        <button class="btn" id="btnDischarge" aria-pressed="false">Release</button>
+        <button class="btn" id="btnPause">Pause</button>
+      </div>
+      <label class="slider" for="fillRange">Trap fill
+        <input type="range" id="fillRange" min="0" max="100" value="50" step="1">
+      </label>
+      <label class="slider" for="explodeRange">Pull apart
+        <input type="range" id="explodeRange" min="0" max="100" value="0" step="1">
+      </label>
+      <label class="check" for="labelsToggle"><input type="checkbox" id="labelsToggle" checked> Labels</label>
+      <div class="legend" aria-label="Colour key">
+        <span><i style="background:#ff5a4d"></i>positron (e⁺)</span>
+        <span><i style="background:#19c8dd"></i>electron (e⁻)</span>
+        <span><i style="background:#ffd23d"></i>gamma ray</span>
+        <span><i style="background:#9a7bff"></i>visible light flash</span>
+        <span><i class="sq" style="background:#1f9d55"></i>gate open</span>
+        <span><i class="sq" style="background:#c0392b"></i>gate closed</span>
+      </div>
+    </div>
+  </section>
+
+  <aside class="lesson">
+    <header>
+      <p class="brand">Positron battery · a proposed plan</p>
+      <p class="sub">Make antimatter, bottle it, turn it into current. Then check the numbers.</p>
+    </header>
+    <nav id="progress" aria-label="Lesson steps"></nav>
+    <article id="card" aria-live="polite"></article>
+    <div class="nav">
+      <button class="btn" id="prev">Back</button>
+      <span class="count" id="count">1 / 20</span>
+      <button class="btn primary" id="next">Next</button>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   Lesson content
+   ============================================================ */
+const PARTS = ["The idea", "The parts", "Watch it run", "Reality check"];
+const CAM = {
+  whole:    {p:[0.4,3.8,11.0],  t:[-0.6,0.4,0]},
+  exploded: {p:[2.0,6.5,19.0],  t:[1.2,0.4,0]},
+  demo:     {p:[0,3.4,6.6],     t:[0,2.75,0]},
+  srcX:     {p:[-6.4,1.5,4.8],  t:[-5.4,0,0]},
+  modX:     {p:[-4.3,1.1,3.4],  t:[-4.45,0,0]},
+  tubeX:    {p:[-0.5,2.2,9.5],  t:[-0.5,0,0]},
+  coilX:    {p:[-0.8,3.6,7.6],  t:[-0.8,1.5,0]},
+  trapX:    {p:[-0.3,0.4,5.8],  t:[-0.3,-1.2,0]},
+  targetX:  {p:[3.3,1.5,4.2],   t:[2.35,0,0]},
+  scintX:   {p:[5.2,2.2,6.0],   t:[3.95,0,0]},
+  pvX:      {p:[6.6,3.0,7.4],   t:[5.35,0.7,0]},
+  shieldX:  {p:[8.6,2.6,7.2],   t:[6.9,0,0]},
+  fill:     {p:[-2.2,2.4,7.4],  t:[-2.2,0,0]},
+  trap:     {p:[-0.3,1.9,5.0],  t:[-0.3,0,0]},
+  conv:     {p:[2.2,2.9,7.4],   t:[1.3,0.4,0]}
+};
+const STEPS = [
+  { part:0, title:"A battery made of antimatter",
+    body:[
+      "This is a thought experiment with real physics behind it. The plan: collect positrons, hold them in a magnetic bottle, and release them when you want power.",
+      "Every part in this model exists in research labs today. What does not exist is a version that stores a useful amount of energy.",
+      "So we will build the plan first, piece by piece. Then we will look hard at the numbers."],
+    look:"One long machine. Positrons are made on the left, stored in the middle, and turned into electricity on the right.",
+    view:{cam:"whole", explode:0, fill:.5} },
+
+  { part:0, title:"What annihilation is",
+    body:[
+      "A <span class='pos'>positron</span> is the electron's mirror twin. Same mass, opposite charge.",
+      "When a positron meets an <span class='el'>electron</span>, both vanish. Their mass turns into energy, following E = mc²."],
+    eq:"<span class='el'>e⁻</span> + <span class='pos'>e⁺</span> → 2 <span class='gam'>γ</span>  (511 keV each)<small>Two gamma rays fly off in opposite directions, so momentum balances.</small>",
+    body2:[
+      "Each <span class='gam'>gamma ray</span> carries 511,000 electronvolts. A photon of visible light carries about 2. So one gamma has the energy of roughly 250,000 visible photons."],
+    look:"The two particles drift together above the machine, vanish, and two yellow rays shoot out.",
+    check:{ q:"What comes out of an annihilation?", opts:["An electric current","Two gamma rays","Only heat"], a:1,
+      why:"The energy leaves as very high energy light. Turning that light into current is a separate job." },
+    view:{cam:"demo", explode:0, fill:.5, demo:true} },
+
+  { part:1, title:"The source: sodium-22", focus:"source",
+    body:[
+      "Sodium-22 is a radioactive isotope. About nine times in ten, when one of its atoms decays, it throws out a <span class='pos'>positron</span>.",
+      "Its half-life is 2.6 years. After that long, it is half as strong.",
+      "It cannot be switched off. It sprays positrons in every direction, all the time, and each decay also sends out an unwanted 1.27 MeV gamma ray. That is why it sits inside its own shielding."],
+    look:"The small capsule on the far left, with red dots spraying out of it non-stop.",
+    view:{cam:"srcX", explode:1, fill:0} },
+
+  { part:1, title:"The moderator slows them down", focus:"moderator",
+    body:[
+      "Positrons leave the source far too fast to catch, with up to 545,000 electronvolts.",
+      "A moderator is a thin frozen layer of neon, or a tungsten foil. A positron that stops inside it can pop back out with only a few electronvolts.",
+      "The catch: even the best moderator lets about 1 in 200 through. The rest annihilate right there."],
+    look:"The pale disc just in front of the source. Most of the spray dies on it.",
+    view:{cam:"modX", explode:1, fill:0} },
+
+  { part:1, title:"The vacuum tube", focus:"tube",
+    body:[
+      "A positron dies the moment it meets ordinary matter. One stray air molecule is enough.",
+      "So the whole path is pumped down to ultra-high vacuum, with roughly a trillion times fewer gas molecules than the air around you.",
+      "Everything else in the machine is built around keeping this tube empty."],
+    look:"The clear pipe running the length of the machine.",
+    view:{cam:"tubeX", explode:1, fill:0} },
+
+  { part:1, title:"Magnet coils: an invisible pipe", focus:"coils",
+    body:[
+      "Current in these coils makes a strong magnetic field along the tube.",
+      "A charged particle cannot easily cross magnetic field lines. It spirals around them instead.",
+      "So the field keeps the positrons away from the walls without anything touching them."],
+    look:"The copper rings that lifted off the tube. The faint blue lines in the tube are the field.",
+    view:{cam:"coilX", explode:1, fill:0} },
+
+  { part:1, title:"Trap electrodes: hills at each end", focus:"trap",
+    body:[
+      "The magnet stops positrons escaping sideways. It does nothing to stop them sliding out of the ends.",
+      "These metal rings fix that. The two end rings are held at a positive voltage. Positrons are positive too, so each end is a hill they cannot climb.",
+      "Magnetic field plus voltage hills is called a Penning-Malmberg trap. It is your electric potential difference again, used to hold charge instead of delivering it."],
+    look:"The row of gold rings. The coloured ring at each end is a gate: red is closed, green is open.",
+    check:{ q:"Why does the trap need both a magnet and voltages?", opts:["The magnet stops sideways escape, the voltages block the ends","The magnet makes the positrons","The voltages keep the tube cold"], a:0,
+      why:"Each one covers the direction the other cannot." },
+    view:{cam:"trapX", explode:1, fill:0} },
+
+  { part:1, title:"The target", focus:"target",
+    body:[
+      "At the far end of the tube sits a plain metal plate.",
+      "When the exit gate drops, the positrons slide out along the field and hit it. Each one finds an electron in the metal and annihilates almost at once.",
+      "This is where the stored energy is released, as gamma rays."],
+    look:"The dark disc at the end of the tube, now uncovered.",
+    view:{cam:"targetX", explode:1, fill:0} },
+
+  { part:1, title:"Scintillator: gamma rays into flashes", focus:"scint",
+    body:[
+      "A gamma ray cannot push current through a wire by itself. It first has to be turned into something a solar cell can use.",
+      "A scintillator is a dense crystal that does this. One gamma ray stops inside it and comes out as a flash of thousands of visible photons.",
+      "Only about a tenth of the gamma energy survives as light. And many gammas pass straight through without stopping."],
+    look:"The pale shell that slid off the end. It wraps around the target.",
+    view:{cam:"scintX", explode:1, fill:0} },
+
+  { part:1, title:"Solar cells: flashes into current", focus:"pv",
+    body:[
+      "Solar cells wrap around the crystal and catch the flashes.",
+      "This is the photovoltaic effect you already know. Each photon lifts an electron across the band gap, and the built-in field pushes it out as current.",
+      "After both conversions, only a few percent of the gamma energy reaches the wire."],
+    look:"The dark blue shell with the lamp wired to it.",
+    view:{cam:"pvX", explode:1, fill:0} },
+
+  { part:1, title:"Shielding", focus:"shield",
+    body:[
+      "Gamma rays at 511 keV are very penetrating. About 4 millimetres of lead stops only half of them.",
+      "Every extra 4 millimetres halves what is left, so it takes several centimetres to make the outside safe.",
+      "In a real machine the shielding would weigh far more than everything else put together."],
+    look:"The thick grey shell at the far right. It goes on last, over everything.",
+    view:{cam:"shieldX", explode:1, fill:0} },
+
+  { part:2, title:"Charging: filling the trap",
+    body:[
+      "The entry gate opens. Slow positrons from the moderator drift down the tube along the field lines.",
+      "Inside the trap, a faint whiff of nitrogen gas takes a little of their energy. Now they are too slow to climb back over the entry hill.",
+      "Watch the source while this happens. Most of what it makes never gets this far."],
+    look:"A thin stream of red dots entering from the left, and the crowd in the trap growing.",
+    view:{cam:"fill", explode:0, fill:0, run:"charge"} },
+
+  { part:2, title:"Storing: the magnetic bottle",
+    body:[
+      "Both gates are up. The positrons bounce from end to end and slowly circle the axis.",
+      "They never touch a wall. In a good vacuum a trapped cloud can last for hours, or longer.",
+      "This is the charged battery. Nothing chemical is happening. It is antimatter held in mid-air by fields."],
+    look:"Red dots bouncing between the two red gates, turning slowly around the centre line.",
+    view:{cam:"trap", explode:0, fill:.85} },
+
+  { part:2, title:"Discharging: release and convert",
+    body:[
+      "The exit gate drops and the positrons pour onto the target.",
+      "Each annihilation sends out two <span class='gam'>gamma rays</span>. The crystal turns them into <span class='vis'>flashes</span>, the solar cells turn the flashes into <span class='el'>current</span>, and the lamp lights.",
+      "Some gamma rays fly straight through the crystal and die in the shielding. That energy is lost."],
+    look:"Yellow rays bursting from the target, violet sparkles in the crystal, and the lamp glowing.",
+    check:{ q:"In what order does the energy change form?", opts:["Gamma ray, visible light, electric current","Electric current, gamma ray, visible light","Visible light, gamma ray, electric current"], a:0,
+      why:"Annihilation makes gammas, the crystal makes light, the solar cells make current." },
+    view:{cam:"conv", explode:0, fill:1, run:"discharge"} },
+
+  { part:3, title:"The tank is tiny",
+    body:[
+      "The most ambitious positron traps being designed aim to hold about a trillion positrons. That is the full bar on this model.",
+      "A trillion positrons release 0.16 joules. That is the energy needed to lift an apple 16 centimetres.",
+      "One AA battery holds about 10,000 joules. So a room-sized machine like this stores roughly 1/60,000 of an AA."],
+    look:"The readout at the top left. Drag Trap fill to 100% and read the joules.",
+    view:{cam:"whole", explode:0, fill:1} },
+
+  { part:3, title:"The hard ceiling", focus:"coils",
+    body:[
+      "Why not just add more? Positrons all carry the same charge, so they push each other apart.",
+      "A magnetic field can only hold a certain density before that push wins. It is called the Brillouin limit."],
+    eq:"n<sub>max</sub> = ε₀B² ÷ 2m<small>B is the magnetic field strength, m is the positron mass.</small>",
+    body2:[
+      "Work it through and you get a neat result: the trapped positrons can never release more than twice the energy already stored in the magnet's own field.",
+      "At 5 tesla that is about 20 kilojoules per litre. A lithium-ion cell holds about 2,500. Even a perfect trap loses to a phone battery by around a hundred times."],
+    look:"The coils. To hold more positrons you need a stronger magnet, and the magnet is the limit.",
+    check:{ q:"What sets the limit on how many positrons fit?", opts:["They repel each other","They are too heavy","The tube runs out of vacuum"], a:0,
+      why:"Same charge repels. The magnet has to overpower that push, and it can only do so much." },
+    view:{cam:"trap", explode:0, fill:1} },
+
+  { part:3, title:"Follow the energy",
+    body:[
+      "Trace what happens to the positrons the source makes."],
+    list:[
+      "<b>Moderator.</b> About 1 in 200 comes out slow enough to use.",
+      "<b>Trap.</b> A good trap catches up to about a third of those.",
+      "<b>Converter.</b> A few percent of the gamma energy becomes current."],
+    body2:[
+      "Multiply those together and less than 1 part in 10,000 of the source's positron energy reaches the lamp.",
+      "That is before counting the energy used to make the sodium-22 in an accelerator, which is far more again."],
+    look:"The spray at the source compared with the thin stream that reaches the trap.",
+    view:{cam:"whole", explode:0, fill:0, run:"charge"} },
+
+  { part:3, title:"What would have to be invented",
+    body:[
+      "For this to beat an ordinary battery, at least three things would need a breakthrough."],
+    list:[
+      "<b>Storage without repulsion.</b> Neutral antimatter, such as antihydrogen, does not push itself apart. Today it is held a few atoms at a time.",
+      "<b>Cheap positrons.</b> A way to make them without spending vastly more energy than they carry.",
+      "<b>A direct converter.</b> Something that turns gamma rays into current with most of the energy intact."],
+    body2:[
+      "None of these is close. Knowing exactly where the walls are is useful, because it tells you which problems are worth your time."],
+    look:"The machine as a whole. Each of the three gaps belongs to one section of it.",
+    view:{cam:"whole", explode:0, fill:.3} },
+
+  { part:3, title:"Safety, and what you can really do", focus:"shield",
+    body:[
+      "This is not something to build at home. The source is licensed radioactive material, the gamma rays damage living tissue, and the machine needs high voltage and strong magnets.",
+      "There are real ways to work on these ideas:"],
+    list:[
+      "University positron and plasma labs run traps like this one.",
+      "Betavoltaic nuclear batteries are real products. They use the same particle-into-junction idea at safe scale.",
+      "Your zinc and manganese cell can be built and measured now."],
+    look:"The shielding. In practice it decides the size, weight and cost of anything that makes gamma rays.",
+    view:{cam:"conv", explode:0, fill:.3} },
+
+  { part:3, title:"The whole plan in five lines",
+    body:[],
+    list:[
+      "A radioactive source makes positrons, and a moderator slows a few of them down.",
+      "A magnetic field and two voltage hills hold them in a vacuum.",
+      "Opening the exit lets them annihilate into gamma rays.",
+      "A crystal and solar cells turn a few percent of that into current.",
+      "The trap can hold only a sliver of energy, so this stays a physics experiment."],
+    body2:[
+      "<span class='back'>Voltages, counts and efficiencies here are rounded textbook and trap-design figures. See also the <a href='index.html'>zinc and manganese cell model</a> in the same repository.</span>"],
+    look:"Press Fill trap, then Release, and explain each stage out loud.",
+    view:{cam:"whole", explode:0, fill:.5} }
+];
+
+/* ============================================================
+   State
+   ============================================================ */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const S = { step:0, answers:{}, labels:true,
+  fill:.5, mode:"rest", seeking:false, fillGoal:0, pendingRun:null, dir:1,
+  explode:0, explodeGoal:0, focus:null, demo:false };
+const FULL_COUNT = 1e12, FULL_JOULES = 0.164;
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth = k => k*k*(3-2*k);
+const tri = v => 1 - Math.abs((((v % 2) + 2) % 2) - 1);
+
+/* ============================================================
+   Lesson panel
+   ============================================================ */
+function buildProgress(){
+  const nav = $("progress"); nav.innerHTML = "";
+  PARTS.forEach((name, pi) => {
+    const g = document.createElement("div"); g.className = "pg"; g.dataset.part = pi;
+    const b = document.createElement("b"); b.textContent = name; g.appendChild(b);
+    const t = document.createElement("div"); t.className = "ticks";
+    STEPS.forEach((s, i) => {
+      if (s.part !== pi) return;
+      const k = document.createElement("button"); k.className = "tick"; k.dataset.i = i;
+      k.setAttribute("aria-label", "Step " + (i+1) + ": " + s.title); k.title = s.title;
+      k.addEventListener("click", () => goStep(i));
+      t.appendChild(k);
+    });
+    g.appendChild(t); nav.appendChild(g);
+  });
+}
+function renderCard(){
+  const s = STEPS[S.step], card = $("card");
+  let h = "<p class='eyebrow'>Step " + (S.step+1) + " of " + STEPS.length + " · " + PARTS[s.part] + "</p><h2>" + s.title + "</h2>";
+  (s.body||[]).forEach(p => h += "<p>" + p + "</p>");
+  if (s.eq) h += "<div class='eq'>" + s.eq + "</div>";
+  if (s.list) h += "<ul>" + s.list.map(li => "<li>"+li+"</li>").join("") + "</ul>";
+  (s.body2||[]).forEach(p => h += "<p>" + p + "</p>");
+  if (s.look) h += "<div class='look'><b>Look for</b>" + s.look + "</div>";
+  if (s.check){
+    h += "<div class='quiz'><h3>Quick check: " + s.check.q + "</h3><div class='opts'>" +
+      s.check.opts.map((o,i) => "<button type='button' data-opt='"+i+"'>"+o+"</button>").join("") +
+      "</div><p class='fb' id='fb' hidden></p></div>";
+  }
+  card.innerHTML = h; card.scrollTop = 0;
+  if (s.check){
+    card.querySelectorAll(".quiz button").forEach(b => b.addEventListener("click", () => { S.answers[S.step] = +b.dataset.opt; paintQuiz(); snap(); }));
+    paintQuiz();
+  }
+  document.querySelectorAll(".tick").forEach(k => {
+    const i = +k.dataset.i;
+    k.classList.toggle("now", i === S.step); k.classList.toggle("done", i < S.step);
+    if (i === S.step) k.setAttribute("aria-current","step"); else k.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".pg").forEach(g => g.classList.toggle("cur", +g.dataset.part === s.part));
+  $("count").textContent = (S.step+1) + " / " + STEPS.length;
+  $("prev").disabled = S.step === 0;
+  $("next").textContent = S.step === STEPS.length-1 ? "Start over" : "Next";
+}
+function paintQuiz(){
+  const s = STEPS[S.step], pick = S.answers[S.step];
+  if (pick == null) return;
+  document.querySelectorAll(".quiz button").forEach(b => {
+    const i = +b.dataset.opt;
+    b.classList.toggle("right", i === s.check.a && pick === s.check.a);
+    b.classList.toggle("wrong", i === pick && pick !== s.check.a);
+  });
+  const fb = $("fb"); fb.hidden = false;
+  fb.innerHTML = pick === s.check.a ? "<b style='color:var(--good)'>Yes.</b> " + s.check.why
+                                    : "<b style='color:var(--bad)'>Not quite.</b> Have another go.";
+}
+function goStep(i, instant){
+  S.step = clamp(i, 0, STEPS.length-1);
+  const v = STEPS[S.step].view;
+  S.focus = STEPS[S.step].focus || null; S.demo = !!v.demo;
+  S.explodeGoal = v.explode; if (instant || reduced) S.explode = v.explode;
+  S.mode = "rest"; S.pendingRun = null;
+  if (v.fill != null){
+    if (reduced && v.run){ S.fill = .5; S.dir = v.run === "charge" ? 1 : -1; S.seeking = false; }
+    else if (instant || reduced){ S.fill = v.fill; S.seeking = false; S.mode = v.run || "rest"; }
+    else { S.fillGoal = v.fill; S.seeking = true; S.pendingRun = v.run || null; }
+  }
+  setCam(v.cam, instant || reduced);
+  renderCard(); syncDock(); snap();
+}
+function snap(){ try{ window.claude?.hot?.snapshot(() => ({step:S.step, answers:S.answers, labels:S.labels})); }catch(e){} }
+
+/* ============================================================
+   Dock and readout
+   ============================================================ */
+function syncDock(){
+  $("btnCharge").setAttribute("aria-pressed", S.mode === "charge");
+  $("btnDischarge").setAttribute("aria-pressed", S.mode === "discharge");
+}
+function wireDock(){
+  $("btnCharge").addEventListener("click", () => { S.seeking = false; if (S.fill >= .995) S.fill = 0; S.mode = "charge"; S.dir = 1; S.explodeGoal = 0; syncDock(); });
+  $("btnDischarge").addEventListener("click", () => { S.seeking = false; if (S.fill <= .005) S.fill = 1; S.mode = "discharge"; S.dir = -1; S.explodeGoal = 0; syncDock(); });
+  $("btnPause").addEventListener("click", () => { S.seeking = false; S.mode = "rest"; syncDock(); });
+  $("fillRange").addEventListener("input", e => { const f = e.target.value/100; S.seeking = false; S.mode = "rest"; S.dir = f >= S.fill ? 1 : -1; S.fill = f; syncDock(); });
+  $("explodeRange").addEventListener("input", e => { S.explode = S.explodeGoal = e.target.value/100; });
+  $("labelsToggle").addEventListener("change", e => { S.labels = e.target.checked; snap(); });
+  $("prev").addEventListener("click", () => goStep(S.step-1));
+  $("next").addEventListener("click", () => goStep(S.step === STEPS.length-1 ? 0 : S.step+1));
+  addEventListener("keydown", e => {
+    if (e.target.matches("input,button,a")) return;
+    if (e.key === "ArrowRight") goStep(S.step+1);
+    if (e.key === "ArrowLeft") goStep(S.step-1);
+  });
+}
+const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+function sci(n){
+  if (n < 1) return "0";
+  const e = Math.floor(Math.log10(n)), m = (n/Math.pow(10,e)).toFixed(1);
+  return m + " × 10" + String(e).split("").map(d => SUP[+d]).join("");
+}
+let hudKey = "";
+function paintHud(){
+  const pct = Math.round(S.fill*100);
+  const state = S.mode === "charge" ? "Filling the trap"
+              : S.mode === "discharge" ? "Releasing: annihilation in progress"
+              : S.fill < .01 ? "Trap empty" : S.fill > .99 ? "Trap full" : "Storing positrons";
+  const key = state + pct; if (key === hudKey) return; hudKey = key;
+  $("hudState").textContent = state;
+  $("hudNums").textContent = "trap " + pct + "% · " + sci(S.fill*FULL_COUNT) + " positrons · " + (S.fill*FULL_JOULES).toFixed(2) + " J stored";
+  if (document.activeElement !== $("fillRange")) $("fillRange").value = pct;
+}
+
+/* ============================================================
+   3D scene
+   ============================================================ */
+let renderer, scene, camera, controls, glOK = false;
+const P = {};                     // parts: {g:Group, mats:[], off:[x,y,z]}
+const pickables = [], labelDefs = [];
+const dummy = typeof THREE !== "undefined" ? new THREE.Object3D() : null;
+const tmp = typeof THREE !== "undefined" ? new THREE.Vector3() : null;
+const UP = typeof THREE !== "undefined" ? new THREE.Vector3(0,1,0) : null;
+let camTween = null, T = 0, last = 0;
+let live, trapMesh, trapData, streamMesh, sprayMesh, sprayData, gamMesh, gamData, sparkMesh, sparkData,
+    wireE, bulb, bulbLight, gateIn, gateOut, targetMat, demo = {};
+
+const COL = { pos:0xff5a4d, el:0x19c8dd, gam:0xffd23d, vis:0x9a7bff };
+const TRAP_X0 = -1.55, TRAP_X1 = 0.95, TARGET_X = 2.35, SRC_X = -4.1, MOD_X = -3.85;
+const N_TRAP = 220, W = .06;
+
+function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function rnd(a,b){ return a + Math.random()*(b-a); }
+function part(key, off){ const g = new THREE.Group(); scene.add(g); P[key] = {g, mats:[], off}; return P[key]; }
+function mat(key, params){ const m = new THREE.MeshStandardMaterial(params); if (key) P[key].mats.push(m); return m; }
+/* a cylinder lying along the x axis; cut:true removes the front-top quarter so you can see inside */
+function cylX(r, len, material, x, parent, o){
+  o = o || {};
+  const g = new THREE.CylinderGeometry(r, r, len, o.seg || 48, 1, !!o.open, o.cut ? Math.PI/2 : 0, o.cut ? Math.PI*1.5 : Math.PI*2);
+  const m = new THREE.Mesh(g, material); m.rotation.z = Math.PI/2; m.position.set(x, o.y || 0, o.z || 0); parent.add(m); return m;
+}
+function pick(mesh, step){ mesh.userData.step = step; pickables.push(mesh); return mesh; }
+function pvTexture(){
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
+  const x = c.getContext("2d"); x.fillStyle = "#16306b"; x.fillRect(0,0,256,128);
+  x.strokeStyle = "rgba(190,210,255,.55)"; x.lineWidth = 2;
+  for (let i=0;i<=8;i++){ x.beginPath(); x.moveTo(i*32,0); x.lineTo(i*32,128); x.stroke(); }
+  for (let j=0;j<=4;j++){ x.beginPath(); x.moveTo(0,j*32); x.lineTo(256,j*32); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3,1); return t;
+}
+
+function initScene(){
+  const canvas = $("gl");
+  try { renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true}); }
+  catch(e){ $("nogl").style.display = "grid"; canvas.style.display = "none"; return; }
+  glOK = true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
+  camera.position.set(0.4,3.8,11);
+  controls = new THREE.OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.dampingFactor = .09;
+  controls.minDistance = 2; controls.maxDistance = 40; controls.target.set(-.6,.4,0);
+  controls.addEventListener("start", () => { camTween = null; });
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8792a0, .9));
+  const key = new THREE.DirectionalLight(0xffffff, .7); key.position.set(3,8,7); scene.add(key);
+  const fillL = new THREE.DirectionalLight(0xbfd4ff, .3); fillL.position.set(-6,2,-4); scene.add(fillL);
+  const DS = THREE.DoubleSide;
+
+  /* --- source: steel capsule in its own small shield, with an active spot --- */
+  part("source", [-1.2,0,0]);
+  pick(cylX(.3, .5, mat("source", {color:0x9aa4b0, metalness:.3, roughness:.5}), -4.38, P.source.g), 2);
+  cylX(.62, .95, mat("source", {color:0x6f7884, roughness:.8, side:DS}), -4.45, P.source.g, {cut:true, open:true});
+  const spot = new THREE.Mesh(new THREE.SphereGeometry(.09,16,12), new THREE.MeshBasicMaterial({color:COL.pos}));
+  spot.position.set(SRC_X-.02,0,0); P.source.g.add(spot);
+  sprayData = Array.from({length:40}, () => { const a = rnd(0,6.28), c = rnd(.15,1), s = Math.sqrt(1-c*c);
+    return {dx:c, dy:s*Math.cos(a), dz:s*Math.sin(a), sp:rnd(.5,1.1), ph:rnd(0,1)}; });
+  sprayMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.035,8,6), new THREE.MeshBasicMaterial({color:COL.pos}), 40);
+  P.source.g.add(sprayMesh);
+
+  /* --- moderator: thin frozen-neon disc --- */
+  part("moderator", [-.6,0,0]);
+  pick(cylX(.32, .04, mat("moderator", {color:0xcfe9ff, transparent:true, opacity:.75, roughness:.2}), MOD_X, P.moderator.g), 3);
+
+  /* --- vacuum tube with faint field lines --- */
+  part("tube", [0,0,0]);
+  pick(cylX(.5, 6.5, mat("tube", {color:0x9fc3e6, transparent:true, opacity:.13, roughness:.15, depthWrite:false, side:DS}), -.5, P.tube.g, {open:true}), 4);
+  [-3.75, 2.75].forEach(x => { const r = new THREE.Mesh(new THREE.TorusGeometry(.5,.035,10,48), mat("tube", {color:0xb7c3cf, metalness:.3, roughness:.4}));
+    r.rotation.y = Math.PI/2; r.position.x = x; P.tube.g.add(r); });
+  const lineMat = new THREE.LineBasicMaterial({color:0x4a90e2, transparent:true, opacity:.45});
+  for (let i=0;i<6;i++){ const a = i/6*6.283, y = .2*Math.cos(a), z = .2*Math.sin(a);
+    P.tube.g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-3.6,y,z), new THREE.Vector3(2.6,y,z)]), lineMat)); }
+
+  /* --- magnet coils --- */
+  part("coils", [0,1.7,0]);
+  const coilMat = mat("coils", {color:0xc9793a, metalness:.25, roughness:.45});
+  for (let i=0;i<10;i++){ const r = new THREE.Mesh(new THREE.TorusGeometry(.92,.085,12,56), coilMat);
+    r.rotation.y = Math.PI/2; r.position.x = -3.1 + i*.5; P.coils.g.add(r); pick(r, 5); }
+
+  /* --- trap electrodes, with a gate ring at each end --- */
+  part("trap", [0,-1.3,0]);
+  const ringMat = mat("trap", {color:0xd9b24a, metalness:.35, roughness:.4, side:DS});
+  gateIn  = new THREE.MeshStandardMaterial({color:0x4a4f57, emissive:0xc0392b, emissiveIntensity:1, roughness:.5, side:DS});
+  gateOut = new THREE.MeshStandardMaterial({color:0x4a4f57, emissive:0xc0392b, emissiveIntensity:1, roughness:.5, side:DS});
+  [-1.95,-1.3,-.65,0,.65,1.3].forEach((x, i) =>
+    pick(cylX(.34, .55, i === 0 ? gateIn : i === 5 ? gateOut : ringMat, x, P.trap.g, {cut:true, open:true}), 6));
+
+  /* --- target plate --- */
+  part("target", [0,0,0]);
+  targetMat = mat("target", {color:0x4a5059, metalness:.4, roughness:.5, emissive:0x000000});
+  pick(cylX(.3, .07, targetMat, TARGET_X, P.target.g), 7);
+
+  /* --- converter: scintillator, solar cells, shield, nested like cups --- */
+  part("scint", [1.6,0,0]);
+  pick(cylX(.85, 1.2, mat("scint", {color:0x9fe8e0, transparent:true, opacity:.3, roughness:.1, depthWrite:false, side:DS}), TARGET_X, P.scint.g, {cut:true, open:true}), 8);
+  sparkData = Array.from({length:44}, () => { const a = rnd(Math.PI/2, Math.PI*2);        // stay on the uncut part
+    return {x:TARGET_X + rnd(-.55,.55), y:.85*Math.sin(a), z:.85*Math.cos(a), f:rnd(5,11), ph:rnd(0,6.28)}; });
+  sparkMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.05,8,6), new THREE.MeshBasicMaterial({color:COL.vis}), 44);
+  P.scint.g.add(sparkMesh);
+
+  part("pv", [3.0,0,0]);
+  pick(cylX(1.0, 1.25, mat("pv", {color:0xffffff, map:pvTexture(), roughness:.35, side:DS}), TARGET_X, P.pv.g, {cut:true, open:true}), 9);
+  const wireMat = new THREE.MeshStandardMaterial({color:0xc9793a, metalness:.2, roughness:.45});
+  [2.1, 2.6].forEach(x => { const w = new THREE.Mesh(new THREE.BoxGeometry(.05,1.1,.05), wireMat); w.position.set(x,1.55,0); P.pv.g.add(w); });
+  const lampBox = new THREE.Mesh(new THREE.BoxGeometry(.8,.32,.42), new THREE.MeshStandardMaterial({color:0xe4e8ee, roughness:.6}));
+  lampBox.position.set(TARGET_X,2.15,0); P.pv.g.add(lampBox); pick(lampBox, 9);
+  bulb = new THREE.Mesh(new THREE.SphereGeometry(.17,24,16), new THREE.MeshStandardMaterial({color:0xfff3c4, emissive:0xffc43d, emissiveIntensity:0, roughness:.3}));
+  bulb.position.set(TARGET_X,2.46,0); P.pv.g.add(bulb);
+  bulbLight = new THREE.PointLight(0xffc43d, 0, 5); bulbLight.position.copy(bulb.position); P.pv.g.add(bulbLight);
+  wireE = { n:10, path:[[2.1,1.02,0],[2.1,2.15,0],[2.6,2.15,0],[2.6,1.02,0]].map(a => new THREE.Vector3(...a)),
+    mesh:new THREE.InstancedMesh(new THREE.SphereGeometry(.05,10,8), new THREE.MeshBasicMaterial({color:COL.el}), 10) };
+  wireE.seg = [0,1,2].map(i => wireE.path[i].distanceTo(wireE.path[i+1])); wireE.total = wireE.seg.reduce((a,b) => a+b, 0);
+  P.pv.g.add(wireE.mesh);
+
+  part("shield", [4.6,0,0]);
+  const lead = mat("shield", {color:0x6f7884, roughness:.85, side:DS});
+  pick(cylX(1.32, 1.55, lead, TARGET_X+.05, P.shield.g, {cut:true, open:true}), 10);
+  pick(cylX(1.5, 1.55, lead, TARGET_X+.05, P.shield.g, {cut:true, open:true}), 10);
+  const cap = new THREE.Mesh(new THREE.RingGeometry(0,1.5,48,1,Math.PI/2,Math.PI*1.5), lead);   // back wall, same cut
+  cap.rotation.y = Math.PI/2; cap.position.x = TARGET_X+.83; P.shield.g.add(cap);
+
+  /* --- particles that only exist when the machine is assembled --- */
+  live = new THREE.Group(); scene.add(live);
+  const posGeo = new THREE.SphereGeometry(.04,10,8), posMat = new THREE.MeshBasicMaterial({color:COL.pos});
+  const ord = [...Array(N_TRAP).keys()]; for (let i=N_TRAP-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [ord[i],ord[j]] = [ord[j],ord[i]]; }
+  trapData = Array.from({length:N_TRAP}, (_, i) => ({ t:.03 + .94*(ord[i]/(N_TRAP-1)), r:.22*Math.sqrt(Math.random()),
+    th0:rnd(0,6.28), om:rnd(.5,1.3), vx:rnd(.5,1.2), ph:rnd(0,2) }));
+  trapMesh = new THREE.InstancedMesh(posGeo, posMat, N_TRAP); live.add(trapMesh);
+  streamMesh = new THREE.InstancedMesh(posGeo, posMat, 14); live.add(streamMesh);
+  gamData = Array.from({length:9}, () => { const v = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-1,1)).normalize();
+    return {dir:v, q:new THREE.Quaternion().setFromUnitVectors(UP, v), sp:rnd(1.1,1.9), ph:rnd(0,1), escapes:Math.random() < .35}; });
+  gamMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.02,.02,.32,6), new THREE.MeshBasicMaterial({color:COL.gam}), 18); live.add(gamMesh);
+
+  /* --- annihilation demo that floats above the machine in step 2 --- */
+  demo.g = new THREE.Group(); demo.g.position.set(0,2.75,0); scene.add(demo.g);
+  demo.e = new THREE.Mesh(new THREE.SphereGeometry(.14,20,14), new THREE.MeshBasicMaterial({color:COL.el})); demo.g.add(demo.e);
+  demo.p = new THREE.Mesh(new THREE.SphereGeometry(.14,20,14), new THREE.MeshBasicMaterial({color:COL.pos})); demo.g.add(demo.p);
+  demo.flash = new THREE.Mesh(new THREE.SphereGeometry(.2,20,14), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.9})); demo.g.add(demo.flash);
+  demo.dir = new THREE.Vector3(.9,.42,0).normalize();
+  demo.rays = [1,-1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.7,8), new THREE.MeshBasicMaterial({color:COL.gam}));
+    m.quaternion.setFromUnitVectors(UP, demo.dir); demo.g.add(m); return m; });
+
+  /* --- labels --- */
+  const L = (text, group, at, side, step, show) => {
+    const el = document.createElement("button"); el.type = "button"; el.className = "lab"; el.dataset.side = side; el.textContent = text;
+    if (step != null) el.addEventListener("click", () => goStep(step)); else el.tabIndex = -1;
+    $("labels").appendChild(el);
+    labelDefs.push({el, group, at:new THREE.Vector3(...at), show, step, side});
+  };
+  const always = () => !S.demo, dm = () => S.demo;
+  L("Sodium-22 source", P.source.g, [-4.9,0,.3], "l", 2, always);
+  L("Moderator", P.moderator.g, [MOD_X,.34,0], "t", 3, always);
+  L("Vacuum tube", P.tube.g, [-3.3,-.5,0], "b", 4, always);
+  L("Magnet coils", P.coils.g, [-.85,1.02,0], "t", 5, always);
+  L("Trap electrodes", P.trap.g, [-.3,-.34,0], "b", 6, always);
+  L("Target", P.target.g, [TARGET_X,.3,0], "t", 7, () => !S.demo && S.explode > .3);
+  L("Scintillator", P.scint.g, [1.75,-.6,.6], "l", 8, always);
+  L("Solar cells", P.pv.g, [TARGET_X,-1.0,0], "b", 9, always);
+  L("Shielding", P.shield.g, [TARGET_X+.85,0,.6], "r", 10, always);
+  L("Lamp", P.pv.g, [TARGET_X,2.64,0], "t", 9, always);
+  L("Electron", demo.g, [-1.6,.16,0], "t", null, dm);
+  L("Positron", demo.g, [1.6,.16,0], "t", null, dm);
+  L("Gamma ray, 511 keV", demo.g, [1.3,.75,0], "r", null, dm);
+
+  /* --- picking --- */
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
+  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener("pointerup", e => {
+    if (!down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 6) return;
+    const r = canvas.getBoundingClientRect();
+    ptr.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(pickables, false)[0];
+    if (hit) goStep(hit.object.userData.step);
+  });
+  new ResizeObserver(resize).observe($("view")); resize();
+}
+function resize(){
+  if (!glOK) return;
+  const v = $("view"), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+function setCam(name, instant){
+  if (!glOK) return;
+  const c = CAM[name] || CAM.whole, t = new THREE.Vector3(...c.t), p = new THREE.Vector3(...c.p);
+  const k = camera.aspect < 1.45 ? clamp(1.45/camera.aspect, 1, 2.6) : 1;       // step back on tall, narrow screens
+  p.sub(t).multiplyScalar(k).add(t);
+  if (instant){ camera.position.copy(p); controls.target.copy(t); camTween = null; }
+  else camTween = {p0:camera.position.clone(), t0:controls.target.clone(), p1:p, t1:t, k:0};
+}
+
+/* ---------- per-frame updates ---------- */
+function put(mesh, i, x, y, z, s){
+  dummy.position.set(x,y,z); dummy.scale.setScalar(s); dummy.quaternion.identity(); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+}
+function updateParticles(){
+  const on = S.explode < .05 && !S.demo; live.visible = on;
+
+  sprayData.forEach((o, i) => {                               // the source never stops
+    const p = (T*o.sp + o.ph) % 1, d = Math.min(p*.5, (MOD_X - SRC_X - .02)/o.dx);
+    put(sprayMesh, i, SRC_X + o.dx*d, o.dy*d, o.dz*d, p*.5 > d ? 0 : 1 - p*.6);
+  });
+  sprayMesh.instanceMatrix.needsUpdate = true;
+  if (!on) return;
+
+  trapData.forEach((o, i) => {
+    const d = o.t - S.fill;
+    if (d >= W){ put(trapMesh, i, 0,0,0, 0); return; }
+    const xb = TRAP_X0 + (TRAP_X1-TRAP_X0)*tri(T*o.vx + o.ph), th = o.th0 + T*o.om;
+    let x = xb, r = o.r, s = 1;
+    if (d > 0){
+      const k = smooth(d/W);
+      if (S.dir >= 0){ x = xb + (MOD_X + .05 - xb)*k; r = o.r*(1 - .7*k); }                 // arriving from the moderator
+      else { x = xb + (TARGET_X - .06 - xb)*k; r = o.r*(1 - .4*k); if (k > .9) s = (1-k)/.1; } // leaving toward the target
+    }
+    put(trapMesh, i, x, r*Math.cos(th), r*Math.sin(th), s);
+  });
+  trapMesh.instanceMatrix.needsUpdate = true;
+
+  const charging = S.mode === "charge";
+  for (let i=0;i<14;i++){
+    const p = (T*.35 + i/14) % 1, a = T*3 + i*1.7;
+    put(streamMesh, i, MOD_X + .05 + (TRAP_X0 - .2 - MOD_X)*p, .06*Math.cos(a), .06*Math.sin(a), charging ? 1 : 0);
+  }
+  streamMesh.instanceMatrix.needsUpdate = true;
+
+  const firing = S.mode === "discharge" && S.fill > 0;
+  gamData.forEach((g, i) => {
+    const p = (T*g.sp + g.ph) % 1, reach = g.escapes ? 1.32 : .85, dist = .1 + p*(reach - .1);
+    [1,-1].forEach((sgn, j) => {
+      dummy.position.set(TARGET_X - .05 + g.dir.x*dist*sgn, g.dir.y*dist*sgn, g.dir.z*dist*sgn);
+      dummy.quaternion.copy(g.q); dummy.scale.setScalar(firing ? 1 : 0); dummy.updateMatrix(); gamMesh.setMatrixAt(i*2+j, dummy.matrix);
+    });
+  });
+  gamMesh.instanceMatrix.needsUpdate = true;
+
+  sparkData.forEach((o, i) => { const v = Math.max(0, Math.sin(T*o.f + o.ph)); put(sparkMesh, i, o.x, o.y, o.z, firing ? v*v*v : 0); });
+  sparkMesh.instanceMatrix.needsUpdate = true;
+
+  wireE.mesh.visible = firing;
+  if (firing) for (let i=0;i<wireE.n;i++){
+    let d = ((i/wireE.n + T*.22) % 1)*wireE.total, s = 0;
+    while (s < 2 && d > wireE.seg[s]){ d -= wireE.seg[s]; s++; }
+    tmp.copy(wireE.path[s]).lerp(wireE.path[s+1], d/wireE.seg[s]); put(wireE.mesh, i, tmp.x, tmp.y, tmp.z, s === 1 ? 0 : 1);
+  }
+  wireE.mesh.instanceMatrix.needsUpdate = true;
+  bulb.material.emissiveIntensity = firing ? 1.8 : 0; bulbLight.intensity = firing ? 1.2 : 0;
+}
+function updateDemo(){
+  demo.g.visible = S.demo; if (!S.demo) return;
+  const p = (T/3.4) % 1;
+  if (p < .45){ const x = 1.6*(1 - p/.45); demo.e.position.x = -x; demo.p.position.x = x; }
+  demo.e.visible = demo.p.visible = p < .45;
+  demo.flash.visible = p >= .45 && p < .55; demo.flash.scale.setScalar(1 + (p-.45)*14);
+  demo.rays.forEach((r, i) => { r.visible = p >= .5; r.position.copy(demo.dir).multiplyScalar((i ? -1 : 1)*(.3 + (p-.5)*5.2)); });
+}
+const BLACK = typeof THREE !== "undefined" ? new THREE.Color(0) : null;
+function updateLook(){
+  const e = S.explode;
+  Object.values(P).forEach(o => o.g.position.set(o.off[0]*e, o.off[1]*e, o.off[2]*e));
+  const acc = new THREE.Color(cssVar("--accent") || "#b8400f"), pulse = .5 + .5*Math.sin(T*4);
+  Object.keys(P).forEach(k => P[k].mats.forEach(m => {
+    const on = S.focus === k; m.emissive.copy(on ? acc : BLACK); m.emissiveIntensity = on ? .1 + .25*pulse : 0;
+  }));
+  const firing = S.mode === "discharge" && S.fill > 0 && e < .05;
+  if (firing){ targetMat.emissive.setHex(0xffb03d); targetMat.emissiveIntensity = .7 + .3*Math.sin(T*18); }
+  gateIn.emissive.setHex(S.mode === "charge" ? 0x1f9d55 : 0xc0392b);
+  gateOut.emissive.setHex(S.mode === "discharge" ? 0x1f9d55 : 0xc0392b);
+}
+function updateLabels(){
+  const v = $("view"), w = v.clientWidth, h = v.clientHeight, narrow = w < 520;
+  labelDefs.forEach(d => {
+    const side = narrow && (d.side === "l" || d.side === "r") ? "t" : d.side;
+    if (d.el.dataset.side !== side) d.el.dataset.side = side;
+    let vis = S.labels && d.show();
+    if (vis){
+      tmp.copy(d.at); d.group.localToWorld(tmp); tmp.project(camera);
+      if (tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05) vis = false;
+      else { d.el.style.left = ((tmp.x*.5+.5)*w).toFixed(1)+"px"; d.el.style.top = ((-tmp.y*.5+.5)*h).toFixed(1)+"px"; }
+    }
+    d.el.style.display = vis ? "" : "none";
+    d.el.classList.toggle("on", !!vis && d.step != null && d.step === S.step);
+  });
+}
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt = Math.min(.05, (now - last)/1000 || 0); last = now;
+  if (!reduced || S.mode !== "rest") T += dt;
+
+  if (Math.abs(S.explode - S.explodeGoal) > .001){
+    S.explode += clamp(S.explodeGoal - S.explode, -dt*1.1, dt*1.1);
+    if (document.activeElement !== $("explodeRange")) $("explodeRange").value = Math.round(S.explode*100);
+  }
+  if (S.seeking){
+    const d = S.fillGoal - S.fill, st = dt*1.6;
+    if (Math.abs(d) <= st){ S.fill = S.fillGoal; S.seeking = false; S.mode = S.pendingRun || "rest";
+      if (S.mode === "charge") S.dir = 1; if (S.mode === "discharge") S.dir = -1; S.pendingRun = null; syncDock(); }
+    else { S.fill += Math.sign(d)*st; S.dir = Math.sign(d); }
+  } else if (S.mode === "charge"){ S.fill = Math.min(1, S.fill + dt/15); if (S.fill >= 1){ S.mode = "rest"; syncDock(); } }
+  else if (S.mode === "discharge"){ S.fill = Math.max(0, S.fill - dt/15); if (S.fill <= 0){ S.mode = "rest"; syncDock(); } }
+  paintHud();
+  if (!glOK) return;
+
+  if (camTween){
+    camTween.k = Math.min(1, camTween.k + dt/.9); const k = smooth(camTween.k);
+    camera.position.lerpVectors(camTween.p0, camTween.p1, k); controls.target.lerpVectors(camTween.t0, camTween.t1, k);
+    if (camTween.k >= 1) camTween = null;
+  }
+  controls.update();
+  updateLook(); updateParticles(); updateDemo();
+  renderer.render(scene, camera);
+  updateLabels();
+}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+function start(saved){
+  saved = saved || {};
+  if (saved.answers) S.answers = saved.answers;
+  if (saved.labels === false){ S.labels = false; $("labelsToggle").checked = false; }
+  buildProgress(); wireDock();
+  if (typeof THREE !== "undefined" && THREE.OrbitControls) initScene();
+  else { $("nogl").style.display = "grid"; $("gl").style.display = "none"; }
+  goStep(saved.step | 0, true);
+  requestAnimationFrame(tick);
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
