@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-growing battery in 3D</title>
+<meta name="claude:search" content="An interactive 3D model of a dual-electrode-free zinc-manganese battery, the kind that grows both electrodes out of its electrolyte on the first charge. Step through 21 short lessons on each part, pull the cell apart, watch ions plate and dissolve during charge and discharge, and answer quick check questions. It looks like a rotatable exploded-view science explainer with a lesson panel beside it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the 3D stage is the hero and fills the left; a quiet lab-notebook lesson column sits on the right.
+   Colour comes from the chemistry itself: manganese salts are pink, zinc is blue-grey, manganese dioxide is umber. */
+:root{
+  --paper:#eef1f4;
+  --panel:#fbfcfd;
+  --ink:#16202b;
+  --muted:#556273;
+  --line:#d2d9e1;
+  --accent:#b81f63;          /* manganese rose */
+  --accent-soft:#fbe6ef;
+  --stage-a:#f6f8fa;
+  --stage-b:#dbe2ea;
+  --edge3d:#6b7887;
+  --zn-ink:#1f6fb0;
+  --mn-ink:#c22a70;
+  --h-ink:#9a6400;
+  --e-ink:#087f92;
+  --good:#1c7a4a;
+  --bad:#b3372c;
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --body:"Atkinson Hyperlegible","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0f151c; --panel:#151d26; --ink:#e7edf3; --muted:#9aa8b7; --line:#2a3644;
+    --accent:#ff74ab; --accent-soft:#3a1a2a; --stage-a:#1b2632; --stage-b:#0b1016; --edge3d:#8796a6;
+    --zn-ink:#6bb6f2; --mn-ink:#ff7fb3; --h-ink:#f5b84a; --e-ink:#4fd6e6; --good:#5fd398; --bad:#ff8a7d;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0f151c; --panel:#151d26; --ink:#e7edf3; --muted:#9aa8b7; --line:#2a3644;
+  --accent:#ff74ab; --accent-soft:#3a1a2a; --stage-a:#1b2632; --stage-b:#0b1016; --edge3d:#8796a6;
+  --zn-ink:#6bb6f2; --mn-ink:#ff7fb3; --h-ink:#f5b84a; --e-ink:#4fd6e6; --good:#5fd398; --bad:#ff8a7d;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);height:100%}
+
+/* ---------- stage ---------- */
+.stage{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0;
+  background:radial-gradient(120% 90% at 50% 35%,var(--stage-a),var(--stage-b))}
+.view{position:relative;min-height:0;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;pointer-events:auto;white-space:nowrap;border:1px solid var(--line);background:var(--panel);
+  color:var(--ink);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:700;cursor:pointer;
+  display:flex;align-items:center;gap:6px;box-shadow:0 1px 4px rgb(0 0 0 / .12)}
+.lab::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.lab[data-side="l"]{transform:translate(calc(-100% - 10px),-50%)}
+.lab[data-side="r"]{transform:translate(10px,-50%)}
+.lab[data-side="t"]{transform:translate(-50%,calc(-100% - 10px))}
+.lab[data-side="b"]{transform:translate(-50%,10px)}
+.lab.warn::before{background:var(--bad)}
+.lab.on{border-color:var(--accent);background:var(--accent-soft)}
+.hud{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;gap:2px;pointer-events:none;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--panel) 78%,transparent)}
+.hud .state{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01em}
+.hud .nums{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.hint{position:absolute;right:16px;top:16px;margin:0;font-size:13px;color:var(--muted);text-align:right;pointer-events:none}
+.nogl{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;color:var(--muted)}
+
+.dock{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer;min-height:36px}
+.btn:hover{border-color:var(--accent)}
+.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.slider{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.slider input{width:130px;accent-color:var(--accent)}
+.check{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.check input{accent-color:var(--accent);width:16px;height:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--muted);flex-basis:100%}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.legend i.sq{border-radius:2px}
+
+/* ---------- lesson ---------- */
+.lesson{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--panel);border-left:1px solid var(--line);min-height:0}
+.lesson header{padding:18px 22px 8px}
+.brand{margin:0;font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.sub{margin:4px 0 0;font-size:14px;color:var(--muted)}
+#progress{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 12px;padding:8px 22px 14px;border-bottom:1px solid var(--line)}
+.pg{display:flex;flex-direction:column;gap:5px;min-width:0}
+.pg b{font-size:11px;font-family:var(--mono);font-weight:500;color:var(--muted);white-space:nowrap}
+.pg.cur b{color:var(--ink);font-weight:700}
+.ticks{display:flex;gap:3px}
+.tick{width:13px;height:18px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.tick::before{content:"";width:100%;height:6px;border-radius:3px;background:var(--line)}
+.tick.done::before{background:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.tick.now::before{background:var(--accent);height:10px}
+#card{padding:18px 22px 22px;overflow-y:auto;min-height:0}
+#card .eyebrow{margin:0 0 4px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+#card h2{margin:0 0 12px;font-family:var(--display);font-weight:800;font-size:30px;line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
+#card p{margin:0 0 12px;max-width:62ch}
+#card ul{margin:0 0 12px;padding-left:20px}
+#card li{margin-bottom:6px}
+.eq{font-family:var(--mono);font-weight:700;font-size:15px;line-height:1.6;background:var(--paper);border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;margin:0 0 12px;overflow-x:auto;white-space:nowrap}
+.eq small{display:block;font-family:var(--body);font-weight:400;font-size:13px;color:var(--muted);white-space:normal}
+.zn{color:var(--zn-ink)} .mn{color:var(--mn-ink)} .hp{color:var(--h-ink)} .el{color:var(--e-ink)}
+.zn,.mn,.hp,.el{font-weight:700}
+.look{border-left:4px solid var(--accent);background:var(--accent-soft);padding:9px 12px;border-radius:0 10px 10px 0;margin:0 0 14px}
+.look b{display:block;font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.quiz{border:1px solid var(--line);border-radius:12px;padding:12px;margin:4px 0 12px}
+.quiz h3{margin:0 0 8px;font-size:15px;font-family:var(--body)}
+.quiz .opts{display:flex;flex-direction:column;gap:6px}
+.quiz button{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 10px;cursor:pointer}
+.quiz button:hover{border-color:var(--accent)}
+.quiz button.right{border-color:var(--good);box-shadow:inset 4px 0 0 var(--good)}
+.quiz button.wrong{border-color:var(--bad);box-shadow:inset 4px 0 0 var(--bad)}
+.quiz .fb{margin:8px 0 0;font-size:14px}
+.recipe{width:100%;border-collapse:collapse;margin:0 0 12px;font-size:15px}
+.recipe td{padding:5px 0;border-bottom:1px solid var(--line)}
+.recipe td:last-child{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.src{font-size:13px;color:var(--muted)}
+.src a{color:var(--accent)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 22px;border-top:1px solid var(--line)}
+.nav .count{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.nav .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--panel);padding:8px 20px}
+.nav .btn:disabled{opacity:.4;cursor:default}
+
+@media (max-width: 900px){
+  html,body{height:auto}
+  .app{display:flex;flex-direction:column;height:auto}
+  .stage{height:clamp(520px,88vh,760px)}
+  .lesson{border-left:0;border-top:1px solid var(--line)}
+  #card{overflow:visible}
+  #card h2{font-size:26px}
+  .hint{display:none}
+  .slider input{width:104px}
+  .nav{position:sticky;bottom:0;background:var(--panel)}
+}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="stage" aria-label="3D battery model">
+    <div class="view" id="view">
+      <canvas id="gl" aria-label="Rotatable 3D model of an electrode-free battery cell"></canvas>
+      <div id="labels"></div>
+      <div class="hud" aria-live="off">
+        <span class="state" id="hudState">Empty: no electrodes yet</span>
+        <span class="nums" id="hudNums">charge 0% · about 0 V</span>
+      </div>
+      <p class="hint">Drag to spin · scroll or pinch to zoom<br>Tap a part to learn about it</p>
+      <div class="nogl" id="nogl">This browser could not start 3D graphics. The lessons on this page still work.</div>
+    </div>
+    <div class="dock">
+      <div class="grp" role="group" aria-label="Run the cell">
+        <button class="btn" id="btnCharge" aria-pressed="false">Charge</button>
+        <button class="btn" id="btnDischarge" aria-pressed="false">Discharge</button>
+        <button class="btn" id="btnPause">Pause</button>
+      </div>
+      <label class="slider" for="socRange">Charge level
+        <input type="range" id="socRange" min="0" max="100" value="0" step="1">
+      </label>
+      <label class="slider" for="explodeRange">Pull apart
+        <input type="range" id="explodeRange" min="0" max="100" value="0" step="1">
+      </label>
+      <label class="check" for="labelsToggle"><input type="checkbox" id="labelsToggle" checked> Labels</label>
+      <label class="check" for="problemsToggle"><input type="checkbox" id="problemsToggle"> Show problems</label>
+      <div class="legend" aria-label="Colour key">
+        <span><i style="background:#3d9be9"></i>Zn²⁺ ion</span>
+        <span><i style="background:#f0569a"></i>Mn²⁺ ion</span>
+        <span><i style="background:#f5a623"></i>H⁺ ion</span>
+        <span><i style="background:#19c8dd"></i>electron</span>
+        <span><i class="sq" style="background:#a9bccd"></i>zinc metal</span>
+        <span><i class="sq" style="background:#8a5330"></i>MnO₂</span>
+      </div>
+    </div>
+  </section>
+
+  <aside class="lesson">
+    <header>
+      <p class="brand">Self-growing battery · zinc and manganese</p>
+      <p class="sub">No anode. No cathode. Both grow on the first charge.</p>
+    </header>
+    <nav id="progress" aria-label="Lesson steps"></nav>
+    <article id="card" aria-live="polite"></article>
+    <div class="nav">
+      <button class="btn" id="prev">Back</button>
+      <span class="count" id="count">1 / 21</span>
+      <button class="btn primary" id="next">Next</button>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   Lesson content
+   ============================================================ */
+const PARTS = ["Start", "The parts", "Watch it work", "Reality", "Build it"];
+const CAM = {
+  whole:    {p:[4.6,3.2,7.4],  t:[0,0.9,0]},
+  front:    {p:[0.6,1.2,7.6],  t:[0,0.8,0]},
+  exploded: {p:[7.2,4.4,12.2], t:[0,1.0,0.8]},
+  caseX:    {p:[6.4,2.2,11.2], t:[0,0.2,0.6]},
+  negX:     {p:[-7.2,2.3,8.2], t:[-2.0,0.4,0]},
+  posX:     {p:[7.6,2.3,8.0],  t:[2.2,0.4,0]},
+  sepX:     {p:[3.4,1.4,8.6],  t:[0,0,2.5]},
+  liquidX:  {p:[3.6,1.8,6.2],  t:[0,0,0]},
+  circuit:  {p:[1.0,3.7,6.9],  t:[0,1.9,0]},
+  neg:      {p:[1.5,0.5,3.7],  t:[-0.9,0,0]},
+  pos:      {p:[-1.5,0.5,3.7], t:[0.9,0,0]},
+  top:      {p:[2.6,4.8,5.4],  t:[0,1.2,0]}
+};
+const STEPS = [
+  { part:0, title:"A battery that builds itself",
+    body:[
+      "Most batteries leave the factory with two finished electrodes. This one starts with none.",
+      "All it has is two bare carbon sheets sitting in salty water. The first charge grows both electrodes out of the liquid. A full discharge dissolves them again.",
+      "You have seen half of this trick in anode-free batteries, where only the negative side grows. Here both sides do it."],
+    look:"Drag the model to spin it. Then press Next and we will go through it piece by piece.",
+    view:{cam:"whole", explode:0, soc:0} },
+
+  { part:1, title:"The case and the vent", focus:"case",
+    body:[
+      "The case is a plastic or glass box that holds the liquid. It has to shrug off salty, slightly acidic water.",
+      "The small tube on top is a vent. Charging can make a little gas, and a sealed cell would puff up. Sealed test cells in the research failed exactly that way.",
+      "The spacing in this model is stretched so you can see inside. In a real cell the layers press together."],
+    look:"The lid lifts off and the tray drops down. The vent sits on the lid.",
+    view:{cam:"caseX", explode:1, soc:0} },
+
+  { part:1, title:"Negative collector: graphite foil", focus:"neg",
+    body:[
+      "This is a bare, thin sheet that conducts electricity. It stores nothing by itself.",
+      "Its job is to hand out electrons across a flat surface so zinc has somewhere to land. Think of it as an empty parking lot.",
+      "Copper or tin-coated sheets also work here, and zinc often sticks to them better."],
+    look:"The thin grey sheet on the left, with a tab sticking up for the clip.",
+    view:{cam:"negX", explode:1, soc:0} },
+
+  { part:1, title:"Positive collector: carbon felt", focus:"pos",
+    body:[
+      "This side is a fuzzy mat of carbon fibres. All that fuzz gives a huge surface area.",
+      "Manganese dioxide is crumbly, so it needs lots of fibres to grip. A smooth sheet would shed it.",
+      "It is carbon because the positive side runs at a high voltage, and most metals would corrode there."],
+    look:"The thick dark slab on the right. Compare its thickness with the foil.",
+    view:{cam:"posX", explode:1, soc:0} },
+
+  { part:1, title:"The separator", focus:"sep",
+    body:[
+      "A porous sheet, usually glass fibre, sits between the two collectors.",
+      "It is a bouncer with one rule. Dissolved ions can swim through its pores. Solid things cannot pass.",
+      "That keeps the two sides from touching, which would short the cell."],
+    look:"The pale sheet that slid out toward you. In the cell it sits right in the middle.",
+    view:{cam:"sepX", explode:1, soc:0} },
+
+  { part:1, title:"The electrolyte is the fuel tank", focus:"liquid",
+    body:[
+      "This is water with zinc acetate and manganese acetate dissolved in it. The dots are the dissolved metal ions: <span class='zn'>zinc (Zn²⁺)</span> in blue and <span class='mn'>manganese (Mn²⁺)</span> in pink.",
+      "Here is the big difference from a normal battery. Everything that will become the electrodes is floating in this liquid right now.",
+      "Real detail: manganese salts really are pale pink, so the liquid has a faint pink tint. Water, acetate and the potassium chloride added for conductivity are left out of the picture so you can see what matters."],
+    look:"Blue and pink dots drifting at random. Nothing is pulling on them yet.",
+    view:{cam:"liquidX", explode:1, soc:0} },
+
+  { part:1, title:"Tabs and the outside circuit", focus:"circuit",
+    body:[
+      "Each collector has a tab that pokes out of the liquid, so the clips stay dry and do not corrode.",
+      "A battery has two separate roads. <span class='el'>Electrons</span> can only travel through the wire. Ions can only travel through the liquid.",
+      "Because the roads are separate, you can put a charger or a lamp on the electron road and make the electrons do work."],
+    look:"The wire loop over the top with a box in the middle. That box is a charger or a lamp.",
+    check:{ q:"During charging, what travels through the wire?", opts:["Zinc ions","Electrons","Water"], a:1,
+      why:"Electrons take the wire. Ions take the liquid. They never swap roads." },
+    view:{cam:"circuit", explode:0, soc:0} },
+
+  { part:2, title:"Before the first charge",
+    body:[
+      "The cell is assembled and it is empty. Two bare sheets, and ions wandering around.",
+      "The voltage is about zero. Both sides are plain carbon, so nothing is pushing electrons one way or the other.",
+      "A battery needs two different materials to have a voltage. We are about to make them."],
+    look:"The readout at the top left says about 0 V.",
+    view:{cam:"front", explode:0, soc:0} },
+
+  { part:2, title:"First charge: the charger pumps electrons",
+    body:[
+      "The charger is an electron pump. It pulls <span class='el'>electrons</span> out of the felt on the right and pushes them into the foil on the left.",
+      "Now the left sheet is crowded with electrons and the right sheet is short of them.",
+      "The ions in the liquid feel that. Each kind heads for the side that can change it into a solid."],
+    look:"Cyan dots running along the wire from right to left. Solids start to appear on both sheets.",
+    view:{cam:"whole", explode:0, soc:0, run:"charge"} },
+
+  { part:2, title:"Zinc grows on the negative side", focus:"neg",
+    body:[
+      "Each <span class='zn'>zinc ion</span> that reaches the foil picks up two <span class='el'>electrons</span> and turns into solid zinc metal."],
+    eq:"<span class='zn'>Zn²⁺</span> + 2<span class='el'>e⁻</span> → Zn metal<small>The anode appears, atom by atom.</small>",
+    body2:[
+      "This is the same step that happens in an anode-free battery.",
+      "The layer is very thin. One milliamp-hour per square centimetre is only about 1.7 micrometres of zinc."],
+    look:"Blue dots swerve toward the foil, vanish, and a grey bump appears where each one landed.",
+    view:{cam:"neg", explode:0, soc:0.04, run:"charge"} },
+
+  { part:2, title:"Manganese dioxide grows on the positive side", focus:"pos",
+    body:[
+      "Each <span class='mn'>manganese ion</span> that reaches the felt gives up two <span class='el'>electrons</span>, grabs oxygen from water, and sticks as dark solid manganese dioxide."],
+    eq:"<span class='mn'>Mn²⁺</span> + 2H₂O → MnO₂ + 4<span class='hp'>H⁺</span> + 2<span class='el'>e⁻</span><small>The cathode appears. The model draws 2 of the 4 H⁺ to stay readable.</small>",
+    body2:[
+      "Those leftover <span class='hp'>H⁺ ions</span> make the liquid more acidic as the cell charges."],
+    look:"Pink dots land on the felt and leave a brown chunk. Amber H⁺ dots drift away from each one.",
+    check:{ q:"Where does the MnO₂ on the felt come from?", opts:["It was coated on before assembly","From Mn²⁺ dissolved in the liquid","From the carbon felt itself"], a:1,
+      why:"It comes out of the liquid. That is why nobody has to make a cathode in advance." },
+    view:{cam:"pos", explode:0, soc:0.04, run:"charge"} },
+
+  { part:2, title:"Fully charged",
+    body:[
+      "Now the cell has an anode and a cathode. Zinc on the left, manganese dioxide on the right. Neither existed a minute ago.",
+      "Two different materials means a real voltage, roughly 1.4 to 1.5 V at rest depending on how acidic the liquid is.",
+      "Notice there are fewer dots in the liquid. Some ions always have to stay behind, or the liquid would stop conducting."],
+    look:"Both coatings are complete. Count how thin the crowd of blue and pink dots has become.",
+    view:{cam:"whole", explode:0, soc:1} },
+
+  { part:2, title:"Discharge: the electrodes dissolve",
+    body:[
+      "Swap the charger for a lamp. Now everything runs backwards with no pump needed.",
+      "Zinc lets go of its electrons and dissolves. The <span class='el'>electrons</span> run through the lamp to the other side, where manganese dioxide takes them and dissolves too."],
+    eq:"Zn → <span class='zn'>Zn²⁺</span> + 2<span class='el'>e⁻</span><br>MnO₂ + 4<span class='hp'>H⁺</span> + 2<span class='el'>e⁻</span> → <span class='mn'>Mn²⁺</span> + 2H₂O",
+    look:"The lamp glows. Electrons now run left to right, and both coatings shrink.",
+    check:{ q:"As the cell discharges, the number of ions in the liquid…", opts:["Goes up","Goes down","Stays the same"], a:0,
+      why:"The solids turn back into dissolved ions, so the liquid fills up again." },
+    view:{cam:"whole", explode:0, soc:1, run:"discharge"} },
+
+  { part:2, title:"Empty again",
+    body:[
+      "A full discharge takes the cell back to two bare sheets.",
+      "Because both sides return to plain collectors, researchers could even swap which side is positive on the next charge.",
+      "Real cells do not get everything back. Whatever stays stuck or gets lost is the efficiency loss, and that is the next lesson."],
+    look:"Use the Charge level slider to scrub back and forth and watch both sides grow and shrink.",
+    view:{cam:"front", explode:0, soc:0} },
+
+  { part:3, title:"What goes wrong",
+    body:[
+      "Three things steal charge or kill the cell."],
+    list:[
+      "<b>Dendrites.</b> Zinc likes to grow in spikes. A long one can poke through the separator and short the cell.",
+      "<b>Dead MnO₂.</b> Flakes fall off the felt. Once they lose contact, their charge is stranded.",
+      "<b>Hydrogen gas.</b> Some electrons split water at the zinc side. That wastes charge and makes bubbles, which is why the cell needs its vent."],
+    body2:[
+      "This is why the published carbon-on-both-sides cell only returned about 55 to 60% of the charge put in."],
+    look:"Spikes on the left reaching for the separator, bubbles rising, and brown flakes piling up on the floor.",
+    view:{cam:"whole", explode:0, soc:0.92, problems:true} },
+
+  { part:3, title:"Why it holds less than a phone battery", focus:"liquid",
+    body:[
+      "The liquid is the fuel tank, and water can only dissolve so much salt.",
+      "With 1 mole of zinc per litre, the ceiling is about 54 mAh for every millilitre of liquid, before losses and packaging.",
+      "So this design suits cheap, safe, stationary storage. It is a poor fit for phones and cars, where every gram counts."],
+    look:"Every dot in the tank is one unit of storage. To store more, you need more dots.",
+    check:{ q:"You want double the capacity. What has to change?", opts:["Thicker collectors","More electrolyte, or a stronger mix","A bigger charger"], a:1,
+      why:"The collectors are only a place to land. The capacity lives in the liquid." },
+    view:{cam:"front", explode:0, soc:0} },
+
+  { part:4, title:"Build it: mix and cut",
+    body:[
+      "For 100 mL of electrolyte, dissolve these in distilled water:"],
+    table:[["Zinc acetate dihydrate","22.0 g"],["Manganese(II) acetate tetrahydrate","24.5 g"],["Potassium chloride","14.9 g"]],
+    body2:[
+      "Then cut one piece of graphite foil, one piece of carbon felt, and a glass-fibre separator slightly bigger than both.",
+      "Leave a strip on each collector to act as the tab."],
+    look:"All the parts laid out and ready to stack.",
+    view:{cam:"exploded", explode:1, soc:0} },
+
+  { part:4, title:"Stack and clamp",
+    body:[
+      "Stack them in this order: foil, wet separator, felt. Clamp lightly so the layers touch evenly.",
+      "Put the stack in a container with a vent and add electrolyte. Keep the liquid below the tabs so the metal clips stay dry.",
+      "That is the whole assembly. No electrode coating, no glove box."],
+    look:"The parts slide back together into one cell.",
+    view:{cam:"whole", explode:0, soc:0} },
+
+  { part:4, title:"Activate and test",
+    body:[
+      "<b>Activate.</b> Hold about 1.8 V until 0.5 to 1 mAh has passed for each square centimetre. You should see grey zinc on one side and brown on the other.",
+      "<b>Discharge.</b> Draw about 1 mA per square centimetre until the cell falls to roughly 1 V. Then repeat.",
+      "<b>Keep score.</b> Divide the charge you got out by the charge you put in. That is the coulombic efficiency, and it tells you how well the cell is really working. Expect it to start low and climb over the first cycles."],
+    look:"The same growth you watched earlier. This time it is your procedure.",
+    view:{cam:"whole", explode:0, soc:0, run:"charge"} },
+
+  { part:4, title:"Safety before you start", focus:"case",
+    body:[],
+    list:[
+      "Stay below about 2 V. Push harder and the chloride can start making chlorine gas.",
+      "Never seal the cell. Work somewhere with moving air, away from sparks.",
+      "Wear gloves and goggles, and do not breathe in manganese salt dust.",
+      "Do not try this design with lithium or sodium metal at home. Those need a glove box."],
+    look:"The vent on the lid. It is the cheapest safety part in the whole cell.",
+    view:{cam:"top", explode:0, soc:0.3} },
+
+  { part:4, title:"The whole idea in five lines",
+    body:[],
+    list:[
+      "Collectors are empty landing pads. They store nothing.",
+      "The liquid holds every atom that will become an electrode.",
+      "Charging plates zinc on one side and manganese dioxide on the other.",
+      "Discharging dissolves both and sends electrons through your device.",
+      "Spikes, flakes and gas are the enemies. Efficiency is the score."],
+    body2:[
+      "Go back to any step with the bar at the top, or play with the sliders under the model.",
+      "<span class='src'>Based on the dual-electrode-free cells reviewed in <a href='https://www.mdpi.com/2313-0105/11/5/171'>Batteries 2025, 11, 171</a>. Voltages shown in the readout are a sketch, not measurements.</span>"],
+    look:"Press Charge, then Discharge, and narrate each step to yourself. If you can explain it, you know it.",
+    view:{cam:"whole", explode:0, soc:0.5} }
+];
+
+/* ============================================================
+   State
+   ============================================================ */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const S = { step:0, answers:{}, labels:true,
+  soc:0, mode:"rest", seeking:false, socGoal:0, pendingRun:null,
+  explode:0, explodeGoal:0, problems:false, focus:null };
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth = k => k*k*(3-2*k);
+
+/* ============================================================
+   Lesson panel
+   ============================================================ */
+function buildProgress(){
+  const nav = $("progress"); nav.innerHTML = "";
+  PARTS.forEach((name, pi) => {
+    if (pi === 0) return;                       // "Start" shares the first group
+    const g = document.createElement("div"); g.className = "pg"; g.dataset.part = pi;
+    const b = document.createElement("b"); b.textContent = name; g.appendChild(b);
+    const t = document.createElement("div"); t.className = "ticks";
+    STEPS.forEach((s, i) => {
+      const p = s.part === 0 ? 1 : s.part;
+      if (p !== pi) return;
+      const k = document.createElement("button"); k.className = "tick"; k.dataset.i = i;
+      k.setAttribute("aria-label", "Step " + (i+1) + ": " + s.title);
+      k.title = s.title;
+      k.addEventListener("click", () => goStep(i));
+      t.appendChild(k);
+    });
+    g.appendChild(t); nav.appendChild(g);
+  });
+}
+function renderCard(){
+  const s = STEPS[S.step], card = $("card");
+  let h = "<p class='eyebrow'>Step " + (S.step+1) + " of " + STEPS.length + " · " + PARTS[s.part] + "</p><h2>" + s.title + "</h2>";
+  (s.body||[]).forEach(p => h += "<p>" + p + "</p>");
+  if (s.table){ h += "<table class='recipe'>" + s.table.map(r => "<tr><td>"+r[0]+"</td><td>"+r[1]+"</td></tr>").join("") + "</table>"; }
+  if (s.eq) h += "<div class='eq'>" + s.eq + "</div>";
+  if (s.list) h += "<ul>" + s.list.map(li => "<li>"+li+"</li>").join("") + "</ul>";
+  (s.body2||[]).forEach(p => h += "<p>" + p + "</p>");
+  if (s.look) h += "<div class='look'><b>Look for</b>" + s.look + "</div>";
+  if (s.check){
+    h += "<div class='quiz'><h3>Quick check: " + s.check.q + "</h3><div class='opts'>" +
+      s.check.opts.map((o,i) => "<button type='button' data-opt='"+i+"'>"+o+"</button>").join("") +
+      "</div><p class='fb' id='fb' hidden></p></div>";
+  }
+  card.innerHTML = h; card.scrollTop = 0;
+  if (s.check){
+    card.querySelectorAll(".quiz button").forEach(b => b.addEventListener("click", () => { S.answers[S.step] = +b.dataset.opt; paintQuiz(); snap(); }));
+    paintQuiz();
+  }
+  document.querySelectorAll(".tick").forEach(k => {
+    const i = +k.dataset.i;
+    k.classList.toggle("now", i === S.step); k.classList.toggle("done", i < S.step);
+    if (i === S.step) k.setAttribute("aria-current","step"); else k.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".pg").forEach(g => g.classList.toggle("cur", +g.dataset.part === (s.part||1)));
+  $("count").textContent = (S.step+1) + " / " + STEPS.length;
+  $("prev").disabled = S.step === 0;
+  $("next").textContent = S.step === STEPS.length-1 ? "Start over" : "Next";
+}
+function paintQuiz(){
+  const s = STEPS[S.step], pick = S.answers[S.step];
+  if (pick == null) return;
+  const fb = $("fb");
+  document.querySelectorAll(".quiz button").forEach(b => {
+    const i = +b.dataset.opt;
+    b.classList.toggle("right", i === s.check.a && (pick === s.check.a || i === pick));
+    b.classList.toggle("wrong", i === pick && pick !== s.check.a);
+  });
+  fb.hidden = false;
+  fb.innerHTML = pick === s.check.a ? "<b style='color:var(--good)'>Yes.</b> " + s.check.why
+                                    : "<b style='color:var(--bad)'>Not quite.</b> Have another go.";
+}
+function goStep(i, instant){
+  S.step = clamp(i, 0, STEPS.length-1);
+  const v = STEPS[S.step].view;
+  S.focus = STEPS[S.step].focus || null;
+  S.explodeGoal = v.explode; if (instant || reduced) S.explode = v.explode;
+  S.problems = !!v.problems; $("problemsToggle").checked = S.problems;
+  S.mode = "rest"; S.pendingRun = null;
+  if (v.soc != null){
+    if (reduced && v.run){ S.soc = v.run === "charge" ? 0.6 : 0.4; S.seeking = false; }
+    else if (instant || reduced){ S.soc = v.soc; S.seeking = false; S.mode = v.run || "rest"; }
+    else { S.socGoal = v.soc; S.seeking = true; S.pendingRun = v.run || null; }
+  }
+  setCam(v.cam, instant || reduced);
+  renderCard(); syncDock(); snap();
+}
+function snap(){ try{ window.claude?.hot?.snapshot(() => ({step:S.step, answers:S.answers, labels:S.labels})); }catch(e){} }
+
+/* ============================================================
+   Dock
+   ============================================================ */
+function syncDock(){
+  $("btnCharge").setAttribute("aria-pressed", S.mode === "charge");
+  $("btnDischarge").setAttribute("aria-pressed", S.mode === "discharge");
+}
+function wireDock(){
+  $("btnCharge").addEventListener("click", () => { S.seeking = false; if (S.soc >= 0.995) S.soc = 0; S.mode = "charge"; S.explodeGoal = 0; syncDock(); });
+  $("btnDischarge").addEventListener("click", () => { S.seeking = false; if (S.soc <= 0.005) S.soc = 1; S.mode = "discharge"; S.explodeGoal = 0; syncDock(); });
+  $("btnPause").addEventListener("click", () => { S.seeking = false; S.mode = "rest"; syncDock(); });
+  $("socRange").addEventListener("input", e => { S.seeking = false; S.mode = "rest"; S.soc = e.target.value/100; syncDock(); });
+  $("explodeRange").addEventListener("input", e => { S.explode = S.explodeGoal = e.target.value/100; });
+  $("labelsToggle").addEventListener("change", e => { S.labels = e.target.checked; snap(); });
+  $("problemsToggle").addEventListener("change", e => { S.problems = e.target.checked; });
+  $("prev").addEventListener("click", () => goStep(S.step-1));
+  $("next").addEventListener("click", () => goStep(S.step === STEPS.length-1 ? 0 : S.step+1));
+  addEventListener("keydown", e => {
+    if (e.target.matches("input,button,a")) return;
+    if (e.key === "ArrowRight") goStep(S.step+1);
+    if (e.key === "ArrowLeft") goStep(S.step-1);
+  });
+}
+function volts(){
+  if (S.mode === "charge") return 1.8;
+  if (S.soc < 0.02) return 0;
+  if (S.mode === "discharge") return 1.0 + 0.45*Math.pow(S.soc, 0.35);
+  return 1.35 + 0.15*S.soc;
+}
+let hudKey = "";
+function paintHud(){
+  const pct = Math.round(S.soc*100), v = volts();
+  const state = S.mode === "charge" ? "Charging: electrodes are growing"
+              : S.mode === "discharge" ? "Discharging: electrodes are dissolving"
+              : S.soc < 0.02 ? "Empty: no electrodes yet"
+              : S.soc > 0.98 ? "Fully charged: both electrodes grown"
+              : "Resting: partly charged";
+  const key = state + pct + v.toFixed(1);
+  if (key === hudKey) return; hudKey = key;
+  $("hudState").textContent = state;
+  $("hudNums").textContent = "charge " + pct + "% · about " + (v < 0.05 ? "0" : v.toFixed(1)) + " V (sketch)";
+  if (document.activeElement !== $("socRange")) $("socRange").value = pct;
+}
+
+/* ============================================================
+   3D scene
+   ============================================================ */
+let renderer, scene, camera, controls, glOK = false;
+const G = {};                      // part groups
+const edgeMats = {};               // per-part edge materials
+const pickables = [];
+const labelDefs = [];
+const dummy = typeof THREE !== "undefined" ? new THREE.Object3D() : null;
+let camTween = null, T = 0, last = 0;
+
+const COL = { zn:0x3d9be9, mn:0xf0569a, h:0xf5a623, e:0x19c8dd, znMetal:0xa9bccd, mno2:0x8a5330 };
+const FACE_N = -1.0, FACE_P = 1.0;         // inner faces of the two collectors
+const N_ION = 170, N_DEP = 128;            // ions per kind, and how many of them can plate out
+let ions = {}, inst = {}, electrons, bulb, bulbLight, deviceLabel, films = {}, prob = {};
+
+function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function rnd(a,b){ return a + Math.random()*(b-a); }
+
+function box(w,h,d,mat,x,y,z,parent,part){
+  const geo = new THREE.BoxGeometry(w,h,d), m = new THREE.Mesh(geo, mat);
+  m.position.set(x,y,z); parent.add(m);
+  if (part){
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMats[part]);
+    e.position.copy(m.position); parent.add(e);
+  }
+  return m;
+}
+function feltTexture(){
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d"); x.fillStyle = "#30343b"; x.fillRect(0,0,256,256);
+  for (let i=0;i<2200;i++){
+    x.strokeStyle = Math.random() < .5 ? "rgba(255,255,255,.09)" : "rgba(0,0,0,.35)";
+    x.lineWidth = rnd(.6,1.6); x.beginPath();
+    const a = rnd(0,256), b = rnd(0,256), ang = rnd(0,6.28), len = rnd(6,22);
+    x.moveTo(a,b); x.quadraticCurveTo(a+Math.cos(ang)*len*.5+rnd(-4,4), b+Math.sin(ang)*len*.5+rnd(-4,4), a+Math.cos(ang)*len, b+Math.sin(ang)*len); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+function initScene(){
+  const canvas = $("gl");
+  try { renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true}); }
+  catch(e){ $("nogl").style.display = "grid"; canvas.style.display = "none"; return; }
+  glOK = true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.set(4.6,3.2,7.4);
+  controls = new THREE.OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.dampingFactor = .09;
+  controls.minDistance = 2.2; controls.maxDistance = 26; controls.target.set(0,.9,0);
+  controls.addEventListener("start", () => { camTween = null; });
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8792a0, .85));
+  const key = new THREE.DirectionalLight(0xffffff, .75); key.position.set(4,7,6); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, .3); fill.position.set(-6,2,-3); scene.add(fill);
+
+  const edgeCol = new THREE.Color(cssVar("--edge3d") || "#6b7887");
+  ["case","neg","pos","sep","liquid","circuit"].forEach(k => {
+    edgeMats[k] = new THREE.LineBasicMaterial({color:edgeCol.clone(), transparent:true, opacity:.85});
+    G[k] = new THREE.Group(); scene.add(G[k]);
+  });
+  G.lid = new THREE.Group(); scene.add(G.lid);
+  G.prob = new THREE.Group(); scene.add(G.prob);
+
+  /* --- case: translucent tray plus a lid with a vent --- */
+  const glass = new THREE.MeshStandardMaterial({color:0x9fc3e6, transparent:true, opacity:.13, roughness:.2, depthWrite:false, side:THREE.DoubleSide});
+  box(3.3,.06,2.6, glass, 0.1,-1.28,0, G.case, "case");
+  box(.06,2.6,2.6, glass, -1.55,0.02,0, G.case, "case");
+  box(.06,2.6,2.6, glass, 1.75,0.02,0, G.case, "case");
+  box(3.3,2.6,.06, glass, 0.1,0.02,-1.3, G.case, "case");
+  box(3.3,2.6,.06, glass, 0.1,0.02,1.3, G.case, "case");
+  const lid = box(3.36,.06,2.66, glass, 0.1,1.35,0, G.lid, "case"); lid.userData.step = 1; pickables.push(lid);
+  const ventMat = new THREE.MeshStandardMaterial({color:0xc9d3de, roughness:.5});
+  const vent = new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.24,24,1,true), ventMat); vent.position.set(.1,1.49,.82); G.lid.add(vent);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(.1,24), new THREE.MeshBasicMaterial({color:0x10151b}));
+  hole.rotation.x = -Math.PI/2; hole.position.set(.1,1.6,.82); G.lid.add(hole);
+  vent.userData.step = 19; pickables.push(vent);
+
+  /* --- negative collector: graphite foil --- */
+  const foilMat = new THREE.MeshStandardMaterial({color:0x5b626d, metalness:.3, roughness:.5});
+  const foil = box(.08,2.2,2.2, foilMat, FACE_N-.04,0,0, G.neg, "neg"); foil.userData.step = 2; pickables.push(foil);
+  box(.08,.85,.5, foilMat, FACE_N-.04,1.52,0, G.neg, "neg");
+
+  /* --- positive collector: carbon felt --- */
+  const feltMat = new THREE.MeshStandardMaterial({color:0xffffff, map:feltTexture(), roughness:1});
+  const felt = box(.36,2.2,2.2, feltMat, FACE_P+.18,0,0, G.pos, "pos"); felt.userData.step = 3; pickables.push(felt);
+  box(.1,.85,.5, new THREE.MeshStandardMaterial({color:0x3a3f47, roughness:.8}), FACE_P+.18,1.52,0, G.pos, "pos");
+
+  /* --- separator --- */
+  const sepMat = new THREE.MeshStandardMaterial({color:0xf3f0e8, transparent:true, opacity:.42, roughness:1, depthWrite:false});
+  const sep = box(.12,2.3,2.3, sepMat, 0,0,0, G.sep, "sep"); sep.userData.step = 4; pickables.push(sep);
+
+  /* --- electrolyte, faintly pink like real manganese salts --- */
+  const liqMat = new THREE.MeshBasicMaterial({color:0xff8fb8, transparent:true, opacity:.09, depthWrite:false});
+  const liq = box(1.98,2.1,2.2, liqMat, 0,-.05,0, G.liquid, "liquid"); liq.userData.step = 5; pickables.push(liq);
+
+  /* --- outside circuit --- */
+  const wireMat = new THREE.MeshStandardMaterial({color:0xc9793a, metalness:.2, roughness:.45});
+  const nx = FACE_N-.04, px = FACE_P+.18, wy = 2.75;
+  box(.05,wy-1.9,.05, wireMat, nx,(wy+1.9)/2,0, G.circuit);
+  box(.05,wy-1.9,.05, wireMat, px,(wy+1.9)/2,0, G.circuit);
+  box(Math.abs(nx)-.4,.05,.05, wireMat, (nx-.45)/2-.0,wy,0, G.circuit);
+  box(px-.4,.05,.05, wireMat, (px+.45)/2,wy,0, G.circuit);
+  const dev = box(.9,.44,.5, new THREE.MeshStandardMaterial({color:0xe4e8ee, roughness:.6}), 0,wy,0, G.circuit, "circuit");
+  dev.userData.step = 6; pickables.push(dev);
+  bulb = new THREE.Mesh(new THREE.SphereGeometry(.17,24,16), new THREE.MeshStandardMaterial({color:0xfff3c4, emissive:0xffc43d, emissiveIntensity:0, roughness:.3}));
+  bulb.position.set(0,wy+.38,0); G.circuit.add(bulb);
+  bulbLight = new THREE.PointLight(0xffc43d, 0, 5); bulbLight.position.copy(bulb.position); G.circuit.add(bulbLight);
+
+  /* electrons run along this path; reversed when charging */
+  const path = [[nx,1.12,0],[nx,wy,0],[-.45,wy,0],[.45,wy,0],[px,wy,0],[px,1.12,0]].map(a => new THREE.Vector3(...a));
+  const segLen = []; let total = 0;
+  for (let i=0;i<path.length-1;i++){ const l = path[i].distanceTo(path[i+1]); segLen.push(l); total += l; }
+  electrons = { n:18, path, segLen, total,
+    mesh:new THREE.InstancedMesh(new THREE.SphereGeometry(.055,12,8), new THREE.MeshBasicMaterial({color:COL.e}), 18) };
+  G.circuit.add(electrons.mesh);
+
+  /* --- ions --- */
+  const ionGeo = new THREE.SphereGeometry(.045,10,8);
+  inst.zn = new THREE.InstancedMesh(ionGeo, new THREE.MeshBasicMaterial({color:COL.zn}), N_ION);
+  inst.mn = new THREE.InstancedMesh(ionGeo, new THREE.MeshBasicMaterial({color:COL.mn}), N_ION);
+  inst.h  = new THREE.InstancedMesh(new THREE.SphereGeometry(.026,8,6), new THREE.MeshBasicMaterial({color:COL.h}), N_DEP*2);
+  G.liquid.add(inst.zn, inst.mn, inst.h);
+  inst.znDep = new THREE.InstancedMesh(new THREE.SphereGeometry(1,12,10), new THREE.MeshStandardMaterial({color:0xc3d3e2, metalness:.2, roughness:.35}), N_DEP);
+  inst.mnDep = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0), new THREE.MeshStandardMaterial({color:COL.mno2, roughness:.95, flatShading:true}), N_DEP);
+  G.neg.add(inst.znDep); G.pos.add(inst.mnDep);
+  films.zn = box(.02,2.06,2.16, new THREE.MeshStandardMaterial({color:0xb4c6d6, metalness:.2, roughness:.4, transparent:true, opacity:0}), FACE_N+.01,-.05,0, G.neg);
+  films.mn = box(.02,2.06,2.16, new THREE.MeshStandardMaterial({color:0x6e4226, roughness:1, transparent:true, opacity:0}), FACE_P-.01,-.05,0, G.pos);
+
+  const mk = () => ({ bx:rnd(-.8,.8), by:rnd(-.95,.82), bz:rnd(-.95,.95),
+    w1:rnd(.25,.7), w2:rnd(.25,.7), w3:rnd(.25,.7), p1:rnd(0,6.28), p2:rnd(0,6.28), p3:rnd(0,6.28) });
+  const order = n => { const a = [...Array(n).keys()]; for (let i=n-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; };
+  ["zn","mn"].forEach(kind => {
+    const ord = order(N_DEP);
+    ions[kind] = Array.from({length:N_ION}, (_, i) => {
+      const o = mk();
+      if (i < N_DEP){
+        o.t = 0.05 + 0.90*(ord[i]/(N_DEP-1));           // charge level at which this ion plates out
+        o.ly = rnd(-1.02,.9); o.lz = rnd(-1.02,1.02); o.size = rnd(.085,.135); o.rot = rnd(0,6.28);
+      } else o.t = 9;
+      return o;
+    });
+  });
+  ions.h = Array.from({length:N_DEP*2}, mk);
+
+  /* --- problems: dendrites, hydrogen bubbles, dead flakes --- */
+  const dMat = new THREE.MeshStandardMaterial({color:0xdde7f0, metalness:.2, roughness:.3});
+  prob.dend = [];
+  const lens = [.93,.72,.6,.5,.44,.38,.66,.34,.52];
+  lens.forEach((L, i) => {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(.06+L*.05, L, 7), dMat);
+    c.rotation.z = -Math.PI/2; c.rotation.y = rnd(-.12,.12);
+    c.userData = {L, y: i === 0 ? .15 : rnd(-.9,.8), z: i === 0 ? .55 : rnd(-.9,.9)};
+    G.prob.add(c); prob.dend.push(c);
+  });
+  prob.spark = new THREE.Mesh(new THREE.SphereGeometry(.07,12,8), new THREE.MeshBasicMaterial({color:0xff4d3d}));
+  G.prob.add(prob.spark);
+  prob.bub = new THREE.InstancedMesh(new THREE.SphereGeometry(.05,10,8), new THREE.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:.55, roughness:.1}), 26);
+  prob.bubData = Array.from({length:26}, () => ({x:rnd(-.96,-.72), z:rnd(-.95,.95), sp:rnd(.18,.4), ph:rnd(0,1), s:rnd(.6,1.3)}));
+  prob.flake = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.07,0), new THREE.MeshStandardMaterial({color:COL.mno2, roughness:1, flatShading:true}), 20);
+  prob.flakeData = Array.from({length:20}, () => ({y:rnd(-.6,.85), z:rnd(-.9,.9), dx:rnd(.08,.5), sp:rnd(.09,.2), ph:rnd(0,1), r:rnd(0,6.28)}));
+  G.prob.add(prob.bub, prob.flake);
+
+  /* --- labels --- */
+  const L = (text, group, at, side, step, show, cls) => {
+    const el = document.createElement("button"); el.type = "button"; el.className = "lab" + (cls ? " "+cls : "");
+    el.dataset.side = side; el.textContent = text;
+    if (step != null) el.addEventListener("click", () => goStep(step)); else el.tabIndex = -1;
+    $("labels").appendChild(el);
+    const d = {el, group, at:new THREE.Vector3(...at), show, step, side}; labelDefs.push(d); return d;
+  };
+  const always = () => true, charged = () => S.soc > .1 && S.explode < .25, pr = () => S.problems && S.explode < .25;
+  L("Case", G.case, [-1.55,-1.0,1.3], "l", 1, always);
+  L("Vent", G.lid, [.1,1.62,.82], "t", 1, always);
+  L("Negative collector", G.neg, [FACE_N-.08,.75,1.1], "l", 2, always);
+  L("Positive collector", G.pos, [FACE_P+.36,.75,1.1], "r", 3, always);
+  L("Separator", G.sep, [0,-1.15,1.15], "b", 4, always);
+  L("Electrolyte", G.liquid, [-.5,.2,1.1], "t", 5, () => S.explode > .5 || S.soc < .1);
+  deviceLabel = L("Charger or lamp", G.circuit, [0,3.32,0], "t", 6, always);
+  L("Zinc metal", G.neg, [FACE_N+.05,-.55,1.1], "l", 9, charged);
+  L("MnO₂", G.pos, [FACE_P-.05,-.55,1.1], "r", 10, charged);
+  L("Dendrite", G.prob, [-.3,.15,.55], "t", 14, pr, "warn");
+  L("Hydrogen bubbles", G.prob, [-.85,.95,-.4], "t", 14, pr, "warn");
+  L("Dead MnO₂ flakes", G.prob, [.7,-1.12,.5], "b", 14, pr, "warn");
+
+  /* --- picking --- */
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
+  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener("pointerup", e => {
+    if (!down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 6) return;
+    const r = canvas.getBoundingClientRect();
+    ptr.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(pickables, false)[0];
+    if (hit) goStep(hit.object.userData.step);
+  });
+
+  new ResizeObserver(resize).observe($("view")); resize();
+  const retheme = () => { const c = new THREE.Color(cssVar("--edge3d") || "#6b7887"); Object.values(edgeMats).forEach(m => m.userData.base = c.clone()); };
+  retheme();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+  new MutationObserver(retheme).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+}
+function resize(){
+  if (!glOK) return;
+  const v = $("view"), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+function setCam(name, instant){
+  if (!glOK) return;
+  const c = CAM[name] || CAM.whole, t = new THREE.Vector3(...c.t), p = new THREE.Vector3(...c.p);
+  const k = camera.aspect < 1.45 ? clamp(1.45/camera.aspect, 1, 2.4) : 1;     // step back on tall, narrow screens
+  p.sub(t).multiplyScalar(k).add(t);
+  if (instant){ camera.position.copy(p); controls.target.copy(t); camTween = null; }
+  else camTween = {p0:camera.position.clone(), t0:controls.target.clone(), p1:p, t1:t, k:0};
+}
+
+/* ---------- per-frame updates ---------- */
+const tmp = typeof THREE !== "undefined" ? new THREE.Vector3() : null;
+function wander(o, out){
+  out.x = clamp(o.bx + .2*Math.sin(T*o.w1+o.p1) + .08*Math.sin(T*o.w2*1.9+o.p3), -.93, .93);
+  out.y = clamp(o.by + .2*Math.sin(T*o.w2+o.p2) + .08*Math.sin(T*o.w3*1.7+o.p1), -1.02, .92);
+  out.z = clamp(o.bz + .2*Math.sin(T*o.w3+o.p3) + .08*Math.sin(T*o.w1*2.1+o.p2), -1.02, 1.02);
+}
+function put(mesh, i, x, y, z, sx, sy, sz, rx){
+  dummy.position.set(x,y,z); dummy.scale.set(sx, sy == null ? sx : sy, sz == null ? sx : sz);
+  dummy.rotation.set(rx||0, 0, 0); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+}
+function updateIons(){
+  const W = .07, soc = S.soc;
+  [["zn", FACE_N, inst.zn, inst.znDep, .045], ["mn", FACE_P, inst.mn, inst.mnDep, -.045]].forEach(([kind, face, mesh, dep, inset]) => {
+    ions[kind].forEach((o, i) => {
+      wander(o, tmp);
+      if (soc <= o.t - W) put(mesh, i, tmp.x, tmp.y, tmp.z, 1);
+      else if (soc < o.t){
+        const k = smooth((soc - (o.t - W))/W);
+        put(mesh, i, tmp.x + (face - tmp.x)*k, tmp.y + (o.ly - tmp.y)*k, tmp.z + (o.lz - tmp.z)*k, k > .85 ? (1-k)/.15 : 1);
+      } else put(mesh, i, 0,0,0, 0);
+      if (i < N_DEP){
+        const g = smooth(clamp((soc - o.t)/.05, 0, 1)) * o.size;
+        put(dep, i, face + inset*.6, o.ly, o.lz, g*.55, g, g, o.rot);
+        if (kind === "mn"){                       // two H+ leave each new MnO2 site
+          for (let j=0;j<2;j++){
+            const h = ions.h[i*2+j]; wander(h, tmp);
+            if (soc <= o.t) put(inst.h, i*2+j, 0,0,0, 0);
+            else { const k = smooth(clamp((soc - o.t)/.09, 0, 1));
+              put(inst.h, i*2+j, face + (tmp.x - face)*k, o.ly + (tmp.y - o.ly)*k, o.lz + (tmp.z - o.lz)*k, 1); }
+          }
+        }
+      }
+    });
+    mesh.instanceMatrix.needsUpdate = true; dep.instanceMatrix.needsUpdate = true;
+  });
+  inst.h.instanceMatrix.needsUpdate = true;
+  [[films.zn, FACE_N, 1], [films.mn, FACE_P, -1]].forEach(([f, face, dir]) => {
+    const th = .012 + .05*soc; f.scale.x = th/.02; f.position.x = face + dir*th/2;
+    f.material.opacity = clamp(soc*2.2 - .1, 0, .95); f.visible = soc > .05;
+  });
+}
+function updateElectrons(){
+  const run = S.mode !== "rest" && S.explode < .03 && !S.seeking, e = electrons;
+  e.mesh.visible = run; if (!run) return;
+  const dir = S.mode === "discharge" ? 1 : -1;
+  for (let i=0;i<e.n;i++){
+    let u = (((i/e.n + dir*T*.16) % 1) + 1) % 1, d = u*e.total, s = 0;
+    while (s < e.segLen.length-1 && d > e.segLen[s]){ d -= e.segLen[s]; s++; }
+    tmp.copy(e.path[s]).lerp(e.path[s+1], d/e.segLen[s]);
+    put(e.mesh, i, tmp.x, tmp.y, tmp.z, (s === 2) ? 0 : 1);      // hidden while passing through the box
+  }
+  e.mesh.instanceMatrix.needsUpdate = true;
+}
+function updateProblems(){
+  const on = S.problems && S.explode < .25; G.prob.visible = on; if (!on) return;
+  const s = clamp(S.soc, 0, 1);
+  prob.dend.forEach(c => { const u = c.userData; c.scale.set(Math.max(.001,s), Math.max(.001,s), Math.max(.001,s)); c.position.set(FACE_N + u.L*s/2, u.y, u.z); });
+  const tip = prob.dend[0].userData;
+  prob.spark.visible = s > .88; prob.spark.position.set(FACE_N + tip.L*s, tip.y, tip.z);
+  prob.spark.scale.setScalar(1 + .5*Math.sin(T*6));
+  prob.bubData.forEach((b, i) => { const u = (T*b.sp + b.ph) % 1; put(prob.bub, i, b.x + .03*Math.sin(T*3+i), -1.05 + 2.02*u, b.z, s > .05 ? b.s*(.5+.5*u) : 0); });
+  prob.bub.instanceMatrix.needsUpdate = true;
+  prob.flakeData.forEach((f, i) => { const u = Math.min(1, ((T*f.sp + f.ph) % 1)*2.4);
+    put(prob.flake, i, FACE_P - .06 - f.dx*u, f.y + (-1.2 - f.y)*u*u, f.z, s > .15 ? 1 : 0, null, null, f.r + u*4); });
+  prob.flake.instanceMatrix.needsUpdate = true;
+}
+function updateExplode(){
+  const e = S.explode;
+  G.neg.position.x = -1.5*e; G.pos.position.x = 1.5*e; G.sep.position.z = 2.5*e;
+  G.case.position.y = -1.45*e; G.lid.position.y = .75*e; G.circuit.position.y = 1.5*e;
+}
+function updateFocus(){
+  const pulse = .55 + .45*Math.sin(T*4), acc = new THREE.Color(cssVar("--accent") || "#b81f63");
+  Object.keys(edgeMats).forEach(k => {
+    const m = edgeMats[k], on = S.focus === k;
+    if (on) m.color.copy(m.userData.base).lerp(acc, .55 + .45*pulse); else m.color.copy(m.userData.base);
+    m.opacity = on ? 1 : .8;
+  });
+}
+function updateLabels(){
+  const v = $("view"), w = v.clientWidth, h = v.clientHeight;
+  const dev = S.mode === "charge" ? "Charger" : S.mode === "discharge" ? "Lamp (the load)" : "Charger or lamp";
+  if (deviceLabel.el.textContent !== dev) deviceLabel.el.textContent = dev;
+  const narrow = w < 520;
+  labelDefs.forEach(d => {
+    const side = narrow && (d.side === "l" || d.side === "r") ? "t" : d.side;
+    if (d.el.dataset.side !== side) d.el.dataset.side = side;
+    let vis = S.labels && d.show();
+    if (vis){
+      tmp.copy(d.at); d.group.localToWorld(tmp); tmp.project(camera);
+      if (tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05) vis = false;
+      else { d.el.style.left = ((tmp.x*.5+.5)*w).toFixed(1)+"px"; d.el.style.top = ((-tmp.y*.5+.5)*h).toFixed(1)+"px"; }
+    }
+    d.el.style.display = vis ? "" : "none";
+    d.el.classList.toggle("on", !!vis && d.step === S.step);
+  });
+}
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt = Math.min(.05, (now - last)/1000 || 0); last = now;
+  if (!reduced || S.mode !== "rest") T += dt;
+
+  if (Math.abs(S.explode - S.explodeGoal) > .001){
+    S.explode += clamp(S.explodeGoal - S.explode, -dt*1.2, dt*1.2);
+    if (document.activeElement !== $("explodeRange")) $("explodeRange").value = Math.round(S.explode*100);
+  }
+  if (S.seeking){
+    const d = S.socGoal - S.soc, st = dt*1.6;
+    if (Math.abs(d) <= st){ S.soc = S.socGoal; S.seeking = false; S.mode = S.pendingRun || "rest"; S.pendingRun = null; syncDock(); }
+    else S.soc += Math.sign(d)*st;
+  } else if (S.mode === "charge"){ S.soc = Math.min(1, S.soc + dt/17); if (S.soc >= 1){ S.mode = "rest"; syncDock(); } }
+  else if (S.mode === "discharge"){ S.soc = Math.max(0, S.soc - dt/17); if (S.soc <= 0){ S.mode = "rest"; syncDock(); } }
+  paintHud();
+  if (!glOK) return;
+
+  if (camTween){
+    camTween.k = Math.min(1, camTween.k + dt/.9); const k = smooth(camTween.k);
+    camera.position.lerpVectors(camTween.p0, camTween.p1, k); controls.target.lerpVectors(camTween.t0, camTween.t1, k);
+    if (camTween.k >= 1) camTween = null;
+  }
+  controls.update();
+  updateExplode(); updateIons(); updateElectrons(); updateProblems(); updateFocus();
+  const glow = S.mode === "discharge" && S.explode < .03 ? 1 : 0;
+  bulb.material.emissiveIntensity = glow*1.8; bulbLight.intensity = glow*1.2;
+  renderer.render(scene, camera);
+  updateLabels();
+}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+function start(saved){
+  saved = saved || {};
+  if (saved.answers) S.answers = saved.answers;
+  if (saved.labels === false){ S.labels = false; $("labelsToggle").checked = false; }
+  buildProgress(); wireDock();
+  if (typeof THREE !== "undefined" && THREE.OrbitControls) initScene();
+  else { $("nogl").style.display = "grid"; $("gl").style.display = "none"; }
+  goStep(saved.step | 0, true);
+  requestAnimationFrame(tick);
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
